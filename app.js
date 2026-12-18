@@ -39,13 +39,24 @@ const ICONS = {
   prev: '<path d="M9 5l7 7-7 7"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>',
   undo: '<path d="M15 6l5 5-5 5"/><path d="M20 11H9a5 5 0 0 0 0 10h2"/>',
+  pause: '<rect x="6" y="4.5" width="4.2" height="15" rx="1.4" fill="currentColor" stroke="none"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.4" fill="currentColor" stroke="none"/>',
+  skip: '<path d="M17.5 5v14L7.5 12z" fill="currentColor" stroke="none"/><path d="M5.5 5.5v13"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  ball: '<circle cx="12" cy="12" r="8.8"/><path d="M12 3.2v17.6M3.2 12h17.6M6 5.6c3.4 3.4 3.4 9.4 0 12.8M18 5.6c-3.4 3.4-3.4 9.4 0 12.8" stroke-width="1.7"/>',
+  sliders: '<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  home: '<path d="M4 11l8-7 8 7v8.5a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19.5z"/>',
   play: '<path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/>',
 };
+// Player pictures: the game's own 3D player, cut out (img/<pose>.webp), one per session.
+const POSES = ['low', 'layup', 'finish', 'hold', 'set', 'release', 'cross', 'follow', 'run', 'guard', 'jump', 'hero'];
+const pose = p => `img/${p}.webp`;
+const MAIN_KIND = [0, 0, 1, 4, 1, 1, 0, 1, 2, 3, 4, 4];	// what each session is mostly about (tag and filter)
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
 // ---------------------------------------------------------------- saved data
 const KEY = 'hoops-training-v1';
-const DEFAULTS = { profile: { name: '', age: '', height: '', weight: '', role: -1 }, level: 0, days: 0, weeks: 4, done: 0, log: [], active: null, sun: false };
+const DEFAULTS = { profile: { name: '', age: '', height: '', weight: '', role: -1 }, level: 0, days: 0, weeks: 4, done: 0, log: [], active: null, sun: false, seen: false };
 let S = load();
 function load() {
   try {
@@ -59,7 +70,7 @@ function save() {
 }
 function applyTheme() {
   document.body.classList.toggle('sun', !!S.sun);
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = S.sun ? '#eef1f6' : '#080c1a';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = S.sun ? '#ececef' : '#000000';
 }
 applyTheme();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -199,15 +210,17 @@ class Run {
 }
 
 // ---------------------------------------------------------------- UI state
-const ui = { view: 'hub', tab: 0, sel: -1, modal: null, pendingDelete: -1, draft: null, slide: 0, undo: [], undoStep: -1 };
+const ui = { view: 'hub', tab: 0, modal: null, pendingDelete: -1, draft: null, slide: 0, undo: [], undoStep: -1, filter: -1, month: 0, day: null, logAll: false, session: 0 };
 const run = new Run();
 const app = document.getElementById('app');
 
 function render() {
   if (ui.view === 'workout' && run.active()) app.innerHTML = run.finished() ? viewSummary() : viewWorkout();
+  else if (ui.view === 'session') app.innerHTML = viewSession(ui.session);
+  else if (!S.seen && !S.log.length && !S.active && !S.profile.name) { ui.view = 'welcome'; app.innerHTML = viewWelcome(); }
   else { ui.view = 'hub'; app.innerHTML = viewHub(); }
   renderModal();
-  if (ui.view === 'workout') { live(); wakeLock(!run.finished()); } else wakeLock(false);
+  if (ui.view === 'workout') { live(); centerStrip(); wakeLock(!run.finished()); } else wakeLock(false);
 }
 function renderModal() {
   let m = document.getElementById('modal');
@@ -223,61 +236,93 @@ function toast(text, bad) {
 }
 const sunBtn = () => `<button class="ib" data-act="sun" aria-label="${S.sun ? 'מצב כהה' : 'מצב שמש – קריא באור חזק'}">${ic(S.sun ? 'moon' : 'sun')}</button>`;
 
-// ---------------------------------------------------------------- hub: four tabs in a bottom bar, within thumb reach
-const TABS = [['תוכנית', 'plan', 'האימונים שלי'], ['יומן', 'log', 'יומן אימונים'], ['התקדמות', 'chart', 'ההתקדמות שלי'], ['אני', 'me', 'הפרופיל שלי']];
+// ---------------------------------------------------------------- welcome (first visit only)
+const cta = (act, text, attrs = '') => `<button class="cta" data-act="${act}" ${attrs}><span class="knob">${ic('next')}</span><span class="tx">${text}</span><span class="arr">${ic('next')}${ic('next')}</span></button>`;
+function viewWelcome() {
+  return `<div class="welcome"><div class="glow"></div><img class="wimg" src="${pose('hero')}" alt="">
+    <div class="wl"><div class="brand">${ic('ball')}<b>HOOPS</b> ACADEMY</div></div>
+    <div class="wt"><h1>משתפרים<br><em>בכל אימון</em></h1>
+      <p>${nf(`${NS} אימוני כדורסל למגרש אמיתי, עם הדגמות, טיימר ומעקב.`)}</p>${cta('welcome', 'בוא נתחיל')}</div></div>`;
+}
+
+// ---------------------------------------------------------------- hub: four tabs in a floating bar, within thumb reach
+const TABS = [['בית', 'home', ''], ['יומן', 'plan', 'היומן שלי'], ['התקדמות', 'chart', 'ההתקדמות שלי'], ['פרופיל', 'me', 'הפרופיל שלי']];
+const avatar = () => `<button class="avatar" data-act="tab" data-v="3" aria-label="הפרופיל שלי"><img src="${pose('face')}" alt=""></button>`;
 function viewHub() {
   const name = S.profile.name.trim();
   const body = [viewPlanTab, viewLogTab, viewProgressTab, viewMeTab][ui.tab]();
-  return `<div class="wrap hub"><div class="hdr"><div class="grow">
-      <div class="kicker">${name ? `שלום ${esc(name)} · ` : ''}אימונים במגרש אמיתי</div>
-      <h1>${TABS[ui.tab][2]}</h1></div>${sunBtn()}</div>
-    <div class="fade-in">${body}</div></div>
+  return `<div class="wrap hub"><div class="hdr">${avatar()}<div class="grow">
+      <div class="hello">${name ? `שלום, ${esc(name)}` : 'שלום, שחקן'}</div><div class="muted small">${DAY[today0().getDay()]}, ${nf(shortDate(today0()))}</div></div>${sunBtn()}</div>
+    <div class="fade-in">${ui.tab ? `<h1 class="pt">${TABS[ui.tab][2]}</h1>` : ''}${body}</div></div>
     <nav class="nav"><div class="in">${TABS.map(([t, icn], i) =>
-      `<button class="${ui.tab === i ? 'on' : ''}" data-act="tab" data-v="${i}" ${ui.tab === i ? 'aria-current="page"' : ''}>${ic(icn)}<span>${t}</span></button>`).join('')}</div></nav>`;
+      `<button class="${ui.tab === i ? 'on' : ''}" data-act="tab" data-v="${i}" ${ui.tab === i ? 'aria-current="page"' : ''}><i>${ic(icn)}</i><span>${t}</span></button>`).join('')}</div></nav>`;
 }
+function ring(p, big, small) {
+  const r = 44, c = 2 * Math.PI * r;
+  return `<div class="ring"><svg viewBox="0 0 108 108"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--g1)"/><stop offset="1" stop-color="var(--g2)"/></linearGradient></defs>
+    <circle cx="54" cy="54" r="${r}" stroke="var(--track)" stroke-width="10" fill="none"/>
+    ${p > 0 ? `<circle cx="54" cy="54" r="${r}" stroke="url(#rg)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="${c * clamp(p, 0, 1)} ${c}" transform="rotate(-90 54 54)"/>` : ''}</svg>
+    <div class="rt"><b>${nf(big)}</b><span>${small}</span></div></div>`;
+}
+const nWorkouts = n => (n === 1 ? 'אימון אחד' : `${n} אימונים`);
+const tag = k => `<span class="tag">${C.kinds[k]}</span>`;
 
 function viewPlanTab() {
   const lv = level(S.level), pw = perWeek(), next = nextSession();
-  const sel = ui.sel === -1 ? next : ui.sel;
   let done = 0; for (let i = 0; i < NS; i++) done += isDone(i) ? 1 : 0;
-  const week = workoutsThisWeek();
-  let h = '';
-  // The next workout: one big button starts it.
+  const week = workoutsThisWeek(), ws = weekStart(), wl = S.log.filter(l => new Date(l.date) >= ws);
+  const wMin = wl.reduce((a, l) => a + l.minutes, 0), wMade = wl.reduce((a, l) => a + l.ftMade + l.shotsMade, 0);
+  let h = `<h1 class="headline">${done ? 'עוד צעד<br><em>אל המטרה שלך</em>' : 'המסע שלך<br><em>מתחיל עכשיו</em>'}</h1>`;
+  // Today's workout: one tap starts it, a tap on the card shows what is inside.
   if (next >= 0) {
     const resume = S.active && S.active.session === next, s = C.sessions[next];
-    h += `<div class="hero">
-      <div class="kick">${resume ? 'עצרת באמצע – אפשר להמשיך' : `האימון הבא · ${whenText(daysToNext())}`}</div>
-      <div class="num">${nf(`אימון ${next + 1} מתוך ${NS}`)}</div>
+    h += `<div class="today" data-act="open" data-s="${next}"><div class="glow"></div><img class="pl3" src="${pose(POSES[next])}" alt="">
+      <div class="tx">${tag(MAIN_KIND[next])}<div class="when">${resume ? 'עצרת באמצע' : `האימון הבא · ${whenText(daysToNext())}`}</div>
       <div class="name">${nf(s.title)}</div>
-      <div class="meta">${nf(`⏱ כ-${lv.minutes} דק' · ${s.exercises.length + 2} חלקים · ${lv.name}`)}</div>
-      <button class="btn primary block xl mt14" data-act="workout" data-s="${next}" data-r="${resume ? 1 : 0}">${ic('play')}${resume ? 'המשך את האימון' : 'התחל אימון'}</button>
-      <button class="btn ghost block mt6" data-act="logform" data-s="${next}">כבר עשיתי אותו – רשום ביומן</button>`;
+      <div class="meta">${ic('clock')}${nf(`${lv.minutes} דקות · ${s.exercises.length} תרגילים`)}</div>
+      <button class="btn primary go" data-act="workout" data-s="${next}" data-r="${resume ? 1 : 0}">${ic('play')}${resume ? 'המשך' : 'התחל אימון'}</button></div></div>`;
   } else {
-    h += `<div class="hero"><div class="name" style="color:${COL.good}">סיימת את כל ${NS} האימונים!</div>
-      <div class="muted mt6">אפשר להתחיל סבב חדש – כדאי ברמה אחת מעל. היומן נשאר כמו שהוא.</div>
-      <button class="btn primary block xl mt14" data-act="resetplan">התחל סבב חדש</button>`;
+    h += `<div class="today"><div class="glow"></div><img class="pl3" src="${pose('hero')}" alt=""><div class="tx"><div class="name">סיימת את כל ${nf(NS)} האימונים!</div>
+      <div class="meta">אפשר להתחיל סבב חדש, כדאי ברמה אחת מעל.</div><button class="btn primary go" data-act="resetplan">סבב חדש</button></div></div>`;
   }
-  h += `<div class="row-sp mt14 small"><span class="b" style="color:${week >= pw ? COL.good : COL.muted}">${nf(`השבוע: ${week}/${pw}`)}</span>
-      <span class="b">${nf(`בוצעו ${done} מתוך ${NS}`)}</span></div>
-      <div class="bar mt6"><i style="width:${(100 * done) / NS}%;background:${done >= NS ? COL.good : COL.accent}"></i></div></div>`;
-  // Level and days: set once, so one compact row instead of two cards.
-  const days = trainDays(), left = NS - done;
-  const dl = DAY_SHORT.filter((_, i) => days & (1 << i)).join(' ');
-  h += `<button class="card setrow" data-act="plansheet"><span class="grow"><span class="b">${nf(`רמה: ${lv.name} · ${pw} אימונים בשבוע`)}</span>
-      <span class="muted small">${nf(`ימים: ${dl} · עוד כ-${Math.max(1, Math.ceil(left / pw))} שבועות`)}</span></span><span class="accent b">שנה</span></button>`;
-  // Sessions by week
+  const stat = (icn, l, v) => `<div class="st"><i>${ic(icn)}</i><div><span>${l}</span><b>${nf(v)}</b></div></div>`;
+  h += `<div class="card weekc"><div class="ct"><b>השבוע שלי</b><button class="lnk" data-act="tab" data-v="2">עוד</button></div><div class="wkrow">
+      ${ring(week / pw, `${Math.min(100, Math.round((100 * week) / pw))}%`, 'מהיעד')}
+      <div class="sts">${stat('ball', 'אימונים', `${week}/${pw}`)}${stat('clock', 'דקות אימון', String(wMin))}${stat('check', 'קליעות שנספרו', String(wMade))}</div></div></div>`;
+  h += `<div class="quick"><button data-act="logform" data-s="${next}">${ic('plus')}<b>רישום אימון</b></button>
+      <button data-act="tab" data-v="1">${ic('plan')}<b>לוח שנה</b></button>
+      <button data-act="plansheet">${ic('sliders')}<b>רמה וימים</b></button></div>`;
+  // The plan, with filters
+  h += `<div class="sec"><h2>התוכנית שלך</h2><span class="muted small b">${nf(`${done} מתוך ${NS} בוצעו`)}</span></div>
+    <div class="pills">${[-1, 0, 1, 2, 3, 4].map(k => `<button class="pill ${ui.filter === k ? 'on' : ''}" data-act="filter" data-v="${k}">${k < 0 ? 'הכול' : C.kinds[k]}</button>`).join('')}</div>`;
   for (let i = 0; i < NS; i++) {
-    if (i % pw === 0) h += `<div class="week">${nf(`שבוע ${i / pw + 1}`)}</div>`;
-    const s = C.sessions[i], d = isDone(i), isNext = i === next, isSel = i === sel;
-    const badgeCol = d ? COL.good : isNext ? COL.accent : 'var(--badge)';
-    const status = d ? chip('בוצע', COL.good) : isNext ? chip('הבא', COL.accent) : `<span class="muted small">${nf(`${s.exercises.length} תרגילים`)}</span>`;
-    h += `<button class="srow ${isSel ? 'sel' : ''}" data-act="sel" data-v="${i}" id="s${i}" aria-expanded="${isSel}">
-      <span class="badge" style="background:${badgeCol}">${d ? '✓' : i + 1}</span>
-      <span class="grow"><div class="t">${nf(s.title)}</div><div class="g">${nf(s.goal)}</div></span>
-      ${status}</button>`;
-    if (isSel) h += viewSessionDetail(i, d);
+    if (ui.filter >= 0 && MAIN_KIND[i] !== ui.filter) continue;
+    if (ui.filter < 0 && i % pw === 0) h += `<div class="week">${nf(`שבוע ${i / pw + 1}`)}</div>`;
+    const s = C.sessions[i], d = isDone(i);
+    h += `<button class="scard ${d ? 'done' : ''}" data-act="open" data-s="${i}"><span class="im"><img src="${pose(POSES[i])}" alt="" loading="lazy"></span>
+      <span class="tx"><span class="tr">${tag(MAIN_KIND[i])}${d ? `<span class="ok">${ic('check')}בוצע</span>` : i === next ? '<span class="nx">הבא בתור</span>' : ''}</span>
+      <b>${nf(s.title)}</b><span class="g">${nf(s.goal)}</span><span class="meta">${ic('clock')}${nf(`${lv.minutes} דקות`)}</span></span></button>`;
   }
   return h;
+}
+
+// ---------------------------------------------------------------- one session: the player on top, what is inside below
+function viewSession(i) {
+  const s = C.sessions[i], lv = level(S.level), d = isDone(i);
+  const resume = S.active && S.active.session === i;
+  const list = s.exercises.map((x, e) => `<button class="exr" data-act="demo" data-s="${i}" data-e="${e}" aria-label="הדגמה: ${esc(x.name)}">
+      <span class="thumb">${x.scene ? `<img src="${media(x.scene)}.jpg" alt="" loading="lazy">` : ''}<span class="pl">${ic('play')}</span></span>
+      <span class="grow"><b>${nf(x.name)}</b><span class="d">${nf(x.dose[S.level])}</span></span></button>`).join('');
+  return `<div class="sess"><div class="shero"><div class="glow"></div><img src="${pose(POSES[i])}" alt="">
+      <div class="stop"><button class="ib" data-act="back" aria-label="חזרה">${ic('prev')}</button><b>${nf(`אימון ${i + 1}`)}</b>${sunBtn()}</div></div>
+    <div class="ssheet"><div class="handle"></div>
+      <div class="tr">${tag(MAIN_KIND[i])}${d ? `<span class="ok">${ic('check')}בוצע</span>` : ''}</div>
+      <h1>${nf(s.title)}</h1><div class="muted">${nf(s.goal)}</div>
+      <div class="facts"><div><b>${nf(lv.minutes)}</b><span>דקות</span></div><div><b>${nf(s.exercises.length)}</b><span>תרגילים</span></div><button data-act="plansheet"><b>${esc(lv.name)}</b><span>רמה · שנה</span></button></div>
+      <div class="sec"><h2>התרגילים</h2><span class="muted small b">לחיצה פותחת הדגמה</span></div>
+      <div class="note1">${nf(`לפני: ${lv.warmUp}`)}</div>${list}<div class="note1">${nf(`בסוף: ${lv.coolDown}`)}</div>
+      ${d ? `<button class="btn ghost block mt14" data-act="toggle" data-s="${i}">בטל סימון "בוצע"</button>` : `<button class="btn ghost block mt14" data-act="logform" data-s="${i}">כבר עשיתי אותו – רשום ביומן</button>`}</div>
+    <div class="fixcta">${cta('workout', resume ? 'המשך את האימון' : 'התחל אימון', `data-s="${i}" data-r="${resume ? 1 : 0}"`)}</div></div>`;
 }
 
 function viewPlanSheet() {
@@ -294,44 +339,55 @@ function viewPlanSheet() {
     <button class="btn primary block big mt14" data-act="close">סיימתי</button>`;
 }
 
-function viewSessionDetail(i, d) {
-  const s = C.sessions[i], lv = level(S.level);
-  const resume = S.active && S.active.session === i;
-  let h = `<div class="card hi detail fade-in">
-    <div class="b">${nf(`המטרה: ${s.goal} · כ-${lv.minutes} דק' ברמת ${lv.name}`)}</div>
-    <div class="muted small mt6">${nf(`לפני: ${lv.warmUp}`)}</div><div class="mt6">`;
-  s.exercises.forEach((x, e) => {
-    const th = x.scene ? `<button class="thumb" data-act="demo" data-s="${i}" data-e="${e}" aria-label="הדגמה: ${esc(x.name)}"><img src="${media(x.scene)}.jpg" alt="" loading="lazy"><span class="pl">▶</span></button>` : '';
-    h += `<div class="ex">${th}<div class="grow"><div class="n">${nf(x.name)}</div><div class="d">${nf(x.dose[S.level])}</div></div>${chip(C.kinds[x.kind], KIND_COL[x.kind])}</div>`;
-  });
-  h += `</div><div class="muted small mt6">${nf(`בסוף: ${lv.coolDown}`)}</div>
-    <button class="btn primary block xl mt14" data-act="workout" data-s="${i}" data-r="${resume ? 1 : 0}">${ic('play')}${resume ? 'המשך את האימון' : 'התחל את האימון הזה'}</button>
-    ${d ? `<button class="btn ghost block mt6" data-act="toggle" data-s="${i}">בטל סימון "בוצע"</button>` : `<button class="btn ghost block mt6" data-act="logform" data-s="${i}">כבר עשיתי אותו – רשום ביומן</button>`}
-    </div>`;
-  return h;
+const dayKey = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+/** The sessions that are left, spread over the coming training days: { day key: session }. */
+function plannedDays() {
+  const out = {}, days = trainDays(), t = today0();
+  let d = S.log.some(l => sameDay(new Date(l.date), t)) ? 1 : 0;
+  for (let i = 0; i < NS; i++) {
+    if (isDone(i)) continue;
+    while (!(days & (1 << addDays(t, d).getDay()))) d++;
+    out[dayKey(addDays(t, d))] = i; d++;
+  }
+  return out;
 }
-
+function logRow(i) {
+  const l = S.log[i], dt = new Date(l.date);
+  let st = `${l.minutes} דק' · מאמץ ${l.effort}/10`;
+  if (l.ftTaken > 0) st += ` · עונשין ${l.ftMade}/${l.ftTaken} (${pct(l.ftMade, l.ftTaken)}%)`;
+  if (l.shotsTaken > 0) st += ` · זריקות ${l.shotsMade}/${l.shotsTaken} (${pct(l.shotsMade, l.shotsTaken)}%)`;
+  const del = ui.pendingDelete === i
+    ? `<div class="delq"><button class="btn badb" data-act="del" data-v="${i}">מחק</button><button class="btn" data-act="nodel">השאר</button></div>`
+    : `<button class="ib sm" data-act="askdel" data-v="${i}" aria-label="מחק מהיומן">${ic('trash')}</button>`;
+  return `<div class="ag"><span class="dot ok">${ic('check')}</span><div class="grow"><b>${nf(sessionTitle(l.session))}</b>
+    <span>${nf(`${DAY[dt.getDay()]} ${shortDate(dt)} · ${st}`)}</span>${l.note ? `<span class="note">"${esc(l.note)}"</span>` : ''}</div>${del}</div>`;
+}
 function viewLogTab() {
-  const minutes = S.log.reduce((a, l) => a + l.minutes, 0);
-  let h = `<button class="btn primary block big mt10" data-act="logform" data-s="${nextSession()}">+ רשום אימון</button>
-    <div class="gold b small center mt10">${nf(`${S.log.length} אימונים ביומן · ${Math.round(minutes / 6) / 10} שעות אימון`)}</div>`;
-  if (!S.log.length) {
-    h += `<div class="empty"><div class="big">עוד לא רשמת אימונים</div><p class="muted">בסוף כל אימון מודרך לוחצים "איך היה?" והאימון נשמר כאן לבד. אפשר גם לרשום ידנית אימון שעשית בלי האפליקציה.</p></div>`;
+  let h = `<div class="segc"><button class="${ui.logAll ? '' : 'on'}" data-act="logview" data-v="0">לוח שנה</button><button class="${ui.logAll ? 'on' : ''}" data-act="logview" data-v="1">${nf(`כל האימונים (${S.log.length})`)}</button></div>`;
+  if (ui.logAll) {
+    h += S.log.length ? `<div class="card agl">${S.log.map((_, i) => logRow(i)).reverse().join('')}</div>`
+      : `<div class="empty"><div class="big">עוד לא רשמת אימונים</div><p class="muted">בסוף כל אימון לוחצים "איך היה?" והאימון נשמר כאן לבד.</p></div>`;
+  } else {
+    const t = today0(), first = new Date(t.getFullYear(), t.getMonth() + ui.month, 1), sel = ui.day ? new Date(ui.day) : t;
+    const plan = plannedDays(), start = addDays(first, -first.getDay());
+    const rows = Math.ceil((first.getDay() + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7);
+    let cells = '';
+    for (let i = 0; i < rows * 7; i++) {
+      const d = addDays(start, i), k = dayKey(d), out = d.getMonth() !== first.getMonth();
+      const did = S.log.some(l => sameDay(new Date(l.date), d));
+      const cls = `${out ? 'out' : ''} ${did ? 'did' : ''} ${k in plan ? 'pln' : ''} ${sameDay(d, sel) ? 'sel' : ''} ${sameDay(d, t) ? 'now' : ''}`;
+      cells += `<button class="${cls}" data-act="day2" data-v="${d.getTime()}" aria-label="${shortDate(d)}${did ? ', התאמנת' : k in plan ? ', אימון מתוכנן' : ''}"><b>${d.getDate()}</b><i></i></button>`;
+    }
+    h += `<div class="calh"><button class="ib sm" data-act="month" data-v="-1" aria-label="החודש הקודם">${ic('prev')}</button><b>${MONTHS[first.getMonth()]} ${nf(first.getFullYear())}</b><button class="ib sm" data-act="month" data-v="1" aria-label="החודש הבא">${ic('next')}</button></div>
+      <div class="cal"><div class="dn">${DAY_SHORT.map(d => `<span>${d}</span>`).join('')}</div><div class="dg">${cells}</div>
+      <div class="lg"><span><i class="a"></i>התאמנת</span><span><i class="b"></i>מתוכנן</span></div></div>`;
+    const logs = S.log.map((l, i) => (sameDay(new Date(l.date), sel) ? i : -1)).filter(i => i >= 0), p = plan[dayKey(sel)];
+    h += `<div class="sec"><h2 class="accent">${sameDay(sel, t) ? 'היום' : DAY[sel.getDay()]}, ${nf(shortDate(sel))}</h2></div><div class="card agl">${logs.map(logRow).join('')}
+      ${p !== undefined ? `<button class="ag" data-act="open" data-s="${p}"><span class="dot">${ic('ball')}</span><div class="grow"><b>${nf(sessionTitle(p))}</b><span>${nf(`מתוכנן · ${level(S.level).minutes} דקות`)}</span></div><span class="goc">${ic('play')}</span></button>` : ''}
+      ${!logs.length && p === undefined ? '<div class="ag"><div class="grow"><b>אין אימון ביום הזה</b><span>מנוחה היא חלק מהאימון.</span></div></div>' : ''}</div>`;
   }
-  for (let i = S.log.length - 1; i >= 0; i--) {
-    const l = S.log[i], dt = new Date(l.date);
-    let st = `${l.minutes} דק' · מאמץ ${l.effort}/10`;
-    if (l.ftTaken > 0) st += ` · עונשין ${l.ftMade}/${l.ftTaken} (${pct(l.ftMade, l.ftTaken)}%)`;
-    if (l.shotsTaken > 0) st += ` · זריקות ${l.shotsMade}/${l.shotsTaken} (${pct(l.shotsMade, l.shotsTaken)}%)`;
-    const del = ui.pendingDelete === i
-      ? `<div style="display:flex;flex-direction:column;gap:6px"><button class="btn badb" data-act="del" data-v="${i}">מחק</button><button class="btn" data-act="nodel">השאר</button></div>`
-      : `<button class="ib" data-act="askdel" data-v="${i}" aria-label="מחק מהיומן">${ic('trash')}</button>`;
-    h += `<div class="card"><div class="logrow">
-      <div class="datebox"><div class="dn">${DAY[dt.getDay()]}</div><div class="dd">${nf(shortDate(dt))}</div></div>
-      <div class="grow"><div class="b">${nf(sessionTitle(l.session))}</div><div class="small" style="color:var(--text2)">${nf(st)}</div>
-      ${l.note ? `<div class="note">"${esc(l.note)}"</div>` : ''}</div>${del}</div></div>`;
-  }
-  return h;
+  return h + `<button class="btn primary block big mt14" data-act="logform" data-s="${nextSession()}">${ic('plus')}רישום אימון</button>`;
 }
 
 function viewProgressTab() {
@@ -351,7 +407,7 @@ function viewProgressTab() {
   const week = workoutsThisWeek();
   const tile = (v, l, s, c) => `<div class="tile"><div class="v" style="color:${c}">${nf(v)}</div><div class="l">${l}</div><div class="s">${nf(s)}</div></div>`;
   let h = `<div class="tiles">${tile(`${week}/${pw}`, 'השבוע', 'אימונים מתוך היעד', week >= pw ? COL.good : COL.white)}${tile(ftV, 'עונשין – אחרון', ftS, ftC)}
-    ${tile(String(streak), 'שבועות ברצף', 'עם אימון אחד לפחות', COL.gold)}${tile(String(Math.round(minutes / 6) / 10), 'שעות אימון', `ב-${log.length} אימונים`, COL.info)}</div>`;
+    ${tile(String(streak), 'שבועות ברצף', 'עם אימון אחד לפחות', COL.gold)}${tile(String(Math.round(minutes / 6) / 10), 'שעות אימון', `ב-${nWorkouts(log.length)}`, COL.info)}</div>`;
   if (!log.length) h += `<div class="empty muted b" style="font-size:19px">הגרפים יופיעו אחרי האימון הראשון ביומן.</div>`;
   else {
     const wv = [];
@@ -370,7 +426,7 @@ function viewProgressTab() {
 function chart(vals, max, col) {
   return `<div class="chart">${vals.map(([v, vl, lb], i) => {
     const last = i === vals.length - 1, r = max > 0 ? clamp(v / max, 0, 1) : 0;
-    return `<div class="c ${last ? 'last' : ''}"><div class="vl">${nf(vl)}</div><i style="height:${Math.max(4, 150 * r)}px;background:${col};opacity:${last ? 1 : 0.55}"></i><div class="lb">${nf(lb)}</div></div>`;
+    return `<div class="c ${last ? 'last' : ''}"><div class="vl">${nf(vl)}</div><i class="${r ? "" : "z"}" style="height:${Math.max(4, 150 * r)}px;background:${col};opacity:${last ? 1 : 0.55}"></i><div class="lb">${nf(lb)}</div></div>`;
   }).join('')}</div>`;
 }
 
@@ -378,7 +434,9 @@ function chart(vals, max, col) {
 function viewMeTab() {
   const p = S.profile;
   const inp = (k, label, type, ph, attrs = '') => `<div class="field"><label for="p-${k}">${label}</label><input id="p-${k}" type="${type}" value="${esc(p[k])}" placeholder="${ph}" ${attrs}></div>`;
-  return `<div class="card"><div class="row-sp"><div><div class="b">מצב שמש</div><div class="muted small">רקע בהיר וטקסט כהה – קריא יותר באור שמש חזק</div></div>
+  return `<div class="today prof"><div class="glow"></div><img class="pl3" src="${pose('hero')}" alt=""><div class="tx"><div class="name">${esc(p.name.trim() || 'השחקן שלי')}</div>
+      <div class="meta">${p.role >= 0 ? ROLES[p.role] : 'עוד לא נבחרה עמדה'}</div><div class="meta">${nf(`${nWorkouts(S.log.length)} · רמה: ${level(S.level).name}`)}</div></div></div>
+    <div class="card"><div class="row-sp"><div><div class="b">מצב שמש</div><div class="muted small">רקע בהיר וטקסט כהה – קריא יותר באור שמש חזק</div></div>
       <button class="switch ${S.sun ? 'on' : ''}" data-act="sun" role="switch" aria-checked="${!!S.sun}" aria-label="מצב שמש"><i></i></button></div></div>
     <div class="card"><h3 style="margin:0">הפרטים שלי</h3><div class="muted small">נשמר לבד, רק בפלאפון הזה.</div>
       ${inp('name', 'שם', 'text', 'איך קוראים לך?', 'maxlength="30" autocomplete="given-name" enterkeyhint="done"')}
@@ -423,53 +481,55 @@ function phaseColor() {
   }
 }
 function viewWorkout() {
-  const st = run.cur(), kc = KIND_COL[st.kind], isList = st.type !== 'exercise';
+  const st = run.cur(), isList = st.type !== 'exercise';
   if (ui.undoStep !== run.step) { ui.undo = []; ui.undoStep = run.step; }
-  // The progress bar is also a quick way to jump to any part of the workout.
-  const segs = run.steps.map((s, i) => `<button data-act="goto" data-v="${i}" aria-label="${esc(s.name)}"><i style="background:${run.done[i] ? COL.good : i === run.step ? COL.accent : i < run.step ? 'var(--track2)' : 'var(--track)'}"></i></button>`).join('');
+  const exs = C.sessions[run.session].exercises, x = st.exercise >= 0 ? exs[st.exercise] : null;
   const numEx = run.steps.length - 2;
-  const x = st.exercise >= 0 ? C.sessions[run.session].exercises[st.exercise] : null;
+  // The strip is the progress and a quick way to jump to any part of the workout.
+  const strip = run.steps.map((s, i) => {
+    const sc = s.exercise >= 0 && exs[s.exercise].scene;
+    return `<button class="${i === run.step ? 'on' : ''} ${run.done[i] ? 'dn' : ''}" data-act="goto" data-v="${i}" aria-label="${esc(s.name)}">
+      ${sc ? `<img src="${media(sc)}.jpg" alt="">` : `<img class="cutp" src="${pose(s.type === 'warmup' ? 'run' : 'hero')}" alt="">`}${run.done[i] ? `<i>${ic('check')}</i>` : ''}</button>`;
+  }).join('');
   const anim = ui.slide > 0 ? 'slide-next' : ui.slide < 0 ? 'slide-prev' : 'fade-in';
   ui.slide = 0;
-  let h = `<div class="wrap wk"><div class="wtop"><div class="wbar">
+  let h = `<div class="wrap wk ${st.count ? 'cnting' : ''}"><div class="wtop"><div class="wbar">
       <button class="ib" data-act="leave" aria-label="יציאה מהאימון">${ic('x')}</button>
-      <div class="grow"><div class="ttl">${nf(sessionTitle(run.session))}</div><div class="muted small b" id="wtime"></div></div>
-      ${sunBtn()}</div>
-      <div class="segs">${segs}</div></div>
+      <div class="grow"><div class="ttl">${nf(st.exercise >= 0 ? `תרגיל ${st.exercise + 1} מתוך ${numEx}` : st.type === 'warmup' ? 'חימום' : 'שחרור')}</div><div class="muted small b" id="wtime"></div></div>
+      ${sunBtn()}</div></div>
     <div class="${anim}">
-    <div class="row-sp mt6"><span class="muted b">${nf(st.exercise >= 0 ? `תרגיל ${st.exercise + 1} מתוך ${numEx}` : st.type === 'warmup' ? 'חימום' : 'לסיום')}</span>
-      ${chip(isList ? 'כל הגוף' : C.kinds[st.kind], kc)}</div>
+    <div class="stage">${x && x.scene ? `<video src="${media(x.scene)}.mp4" poster="${media(x.scene)}.jpg" autoplay loop muted playsinline></video>` : `<div class="glow"></div><img src="${pose(st.type === 'warmup' ? 'run' : 'hero')}" alt="">`}</div>
+    <div class="strip" id="strip">${strip}</div>
     <div class="wname ${st.name.length > 34 ? 'long' : ''}">${nf(st.name)}</div><div class="wdose">${nf(st.dose)}</div>`;
-  // Timer card: tapping it starts / pauses.
-  h += `<div class="timer" id="wtimer" role="button" aria-label="התחל או עצור"><div class="phase" id="wphase"></div><div class="bigt" id="wbig"></div><div class="setline" id="wset"></div>
-    <div class="bar tbar" id="wbar"><i></i></div>
-    <div class="dotsrow"><span class="muted small b" id="wwatch" style="flex:1;text-align:right"></span>
-      <span class="setdots">${st.sets.length > 1 && st.sets.length <= 16 ? st.sets.map((_, i) => `<i id="d${i}"></i>`).join('') : ''}</span>
-      <span class="b" id="wcount" style="flex:1;text-align:left"></span></div><div class="tap" id="wtap"></div></div>`;
+  // Timer card: takes the colour of the phase, tapping it starts / pauses.
+  h += `<div class="timer" id="wtimer" role="button" aria-label="התחל או עצור"><div class="tl"><div class="phase" id="wphase"></div><div class="setline" id="wset"></div>
+      <div class="sc"><span id="wcount"></span><span class="setdots">${st.sets.length > 1 && st.sets.length <= 12 ? st.sets.map((_, i) => `<i id="d${i}"></i>`).join('') : ''}</span><span class="muted" id="wwatch"></span></div></div>
+      <div class="bigt" id="wbig"></div></div>`;
   // Counting shots: big buttons for between shots.
   if (st.count) {
     const planned = st.sets.every(s => s.reps > 0 && !s.makes);
     h += `<div class="cnt">
       <button class="btn cbtn made" data-act="made" data-v="1"><span class="num" id="cm"></span><span class="lab">${ic('check')}נכנס</span></button>
       ${planned ? '' : `<button class="btn cbtn miss" data-act="missed" data-v="1"><span class="num" id="cx"></span><span class="lab">${ic('x')}החטאה</span></button>`}
-      <button class="btn cundo" data-act="undo" aria-label="בטל את הספירה האחרונה">${ic('undo')}<small>בטל</small></button></div>
-      ${planned ? '<div class="muted small b center mt6">לוחצים רק על מה שנכנס – האחוזים מחושבים לבד.</div>' : ''}`;
+      <button class="btn cundo" data-act="undo" aria-label="בטל את הספירה האחרונה">${ic('undo')}<small>בטל</small></button></div>`;
   }
   if (isList) {
-    h += `<div class="moves">${st.sets.map((s, i) => `<div class="mv" id="mv${i}"><span class="badge" id="mvb${i}" style="width:38px;height:38px;font-size:17px">${i + 1}</span>
+    h += `<div class="moves">${st.sets.map((s, i) => `<div class="mv" id="mv${i}"><span class="badge" id="mvb${i}">${i + 1}</span>
       <div class="grow"><div class="l">${nf(s.label)}</div>${s.tip ? `<div class="tp">${nf(s.tip)}</div>` : ''}</div><span class="tm">${clock(s.work)}</span></div>`).join('')}</div>`;
-  } else if (x && x.scene) {
-    h += `<video class="demo" src="${media(x.scene)}.mp4" poster="${media(x.scene)}.jpg" autoplay loop muted playsinline></video>`;
   }
-  h += `<div class="card how" style="--kind:${kc}"><div class="htitle">איך עושים את זה</div><ul class="dots">${st.howTo.map(t => `<li>${nf(t)}</li>`).join('')}</ul></div>`;
+  h += `<div class="card how"><div class="htitle">איך עושים את זה</div><ul class="dots">${st.howTo.map(t => `<li>${nf(t)}</li>`).join('')}</ul></div>`;
   if (x) h += ytCard(x.video);
   const lastStep = run.step + 1 >= run.steps.length;
-  const nextName = lastStep ? 'סיכום האימון' : run.steps[run.step + 1].name;
-  h += `</div></div><div class="wbottom"><div class="in"><div class="next">${nf(`אחר כך: ${nextName}`)}</div><div class="row">
-      <button class="btn side ${run.step > 0 ? '' : 'locked'}" data-act="goto" data-v="${run.step - 1}" aria-label="התרגיל הקודם">${ic('prev')}<span>הקודם</span></button>
-      <button class="btn primary prim" data-act="primary" id="wprim"></button>
-      <button class="btn side" data-act="goto" data-v="${run.step + 1}" aria-label="${lastStep ? 'לסיכום' : 'התרגיל הבא'}">${ic('next')}<span>${lastStep ? 'סיום' : 'הבא'}</span></button></div></div></div>`;
+  h += `</div></div><div class="player"><div class="in"><div class="sl" id="wbar"><i></i></div><div class="slt"><span id="wt0"></span><span id="wt1"></span></div><div class="ctl">
+      <div><button class="rb ${run.step > 0 ? '' : 'locked'}" data-act="goto" data-v="${run.step - 1}" aria-label="התרגיל הקודם">${ic('prev')}</button><span>הקודם</span></div>
+      <div class="mid"><button class="rb main" data-act="primary" id="wicon" aria-labelledby="wprim"></button><span id="wprim"></span></div>
+      <div><button class="rb" data-act="goto" data-v="${run.step + 1}" aria-label="${lastStep ? 'לסיכום' : 'התרגיל הבא'}">${ic('next')}</button><span>${lastStep ? 'לסיכום' : 'הבא'}</span></div></div></div></div>`;
   return h;
+}
+/** Keeps the current exercise in the middle of the strip. */
+function centerStrip() {
+  const b = document.getElementById('strip'), o = b && b.querySelector('.on');
+  if (o) b.scrollLeft += o.getBoundingClientRect().left + o.offsetWidth / 2 - b.getBoundingClientRect().left - b.offsetWidth / 2;
 }
 /** Updates the parts of the workout screen that change every frame (the rest is rebuilt only when the step changes). */
 function live() {
@@ -479,7 +539,7 @@ function live() {
   set('wtime', nf(`זמן כולל ${clock(run.seconds)}`));
   let phase = '';
   if (run.paused) phase = 'עצרת';
-  else phase = { ready: 'מוכן?', prep: 'תתכונן...', work: st.type !== 'exercise' ? 'עכשיו' : 'עבודה!', rest: 'מנוחה – קח אוויר' }[run.phase] || '';
+  else phase = { ready: 'מוכן?', prep: 'תתכונן...', work: st.type !== 'exercise' ? 'עכשיו' : 'עבודה!', rest: 'מנוחה' }[run.phase] || '';
   set('wphase', phase, col);
   // Big number
   let big = '', words = false;
@@ -518,13 +578,12 @@ function live() {
     tm.classList.toggle('tappable', !!tappable);
     if (tappable) tm.dataset.act = 'primary'; else delete tm.dataset.act;
   }
-  set('wtap', run.paused ? 'לחיצה על השעון – ממשיכים' : run.phase === 'ready' ? 'לחיצה על השעון = התחל · החלקה = תרגיל אחר' : run.phase === 'work' && timed ? 'לחיצה על השעון עוצרת' : '');
-  const bar = document.getElementById('wbar');
-  if (bar) {
-    bar.classList.toggle('on', run.phaseLength > 0 && run.phase !== 'ready');
-    bar.firstChild.style.width = `${run.phaseLength > 0 ? (100 * run.left) / run.phaseLength : 0}%`;
-    bar.firstChild.style.background = col;
-  }
+  // The slider: time of this set (or the sets that are done).
+  const bar = document.getElementById('wbar'), running = run.phaseLength > 0 && run.phase !== 'ready';
+  const part = running ? 1 - run.left / run.phaseLength : run.set / st.sets.length;
+  if (bar) { bar.style.setProperty('--p', `${100 * clamp(part, 0, 1)}%`); bar.style.setProperty('--ph', run.phase === 'ready' ? COL.accent : col); }
+  set('wt0', running ? clock(Math.floor(run.phaseLength - run.left + 0.001)) : nf(st.sets.length < 2 ? '' : st.type === 'exercise' ? `${run.set} מתוך ${st.sets.length} סטים` : `${run.set} מתוך ${st.sets.length} חלקים`));
+  set('wt1', running ? clock(run.phaseLength) : '');
   set('wwatch', s && s.work <= 0 && s.reps > 0 && run.phase === 'work' ? nf(`זמן הסט ${clock(run.phaseTime)}`) : '');
   set('wcount', st.sets.length > 1 ? nf(`${st.type !== 'exercise' ? 'חלק' : 'סט'} ${run.set + 1} מתוך ${st.sets.length}`) : '');
   st.sets.forEach((_, i) => {
@@ -536,6 +595,7 @@ function live() {
   set('cm', String(run.made[run.step]));
   set('cx', String(run.missed[run.step]));
   const last = run.set + 1 >= st.sets.length;
+  set('wicon', ic(run.paused || run.phase === 'ready' || run.phase === 'prep' ? 'play' : run.phase === 'rest' ? 'skip' : timed ? 'pause' : 'check'));
   set('wprim', run.paused ? 'המשך' : { ready: 'התחל', prep: 'אני מוכן', rest: 'דלג על המנוחה' }[run.phase] || (timed ? 'עצור' : last ? 'סיימתי – הלאה' : 'סיימתי את הסט'));
 }
 
@@ -555,9 +615,9 @@ function viewSummary() {
     return `<div class="ex"><span class="badge" style="width:30px;height:30px;font-size:15px;background:${d ? COL.good : 'var(--badge)'}">${d ? '✓' : '–'}</span>
       <div class="grow" style="color:${d ? COL.white : COL.muted};font-weight:${d ? 700 : 400}">${nf(s.name)}</div><span class="gold b">${nf(count)}</span></div>`;
   }).join('');
-  return `<div class="wrap fade-in"><div class="kicker">${nf(sessionTitle(run.session))}</div>
-    <h1>${all ? 'סיימת את האימון!' : 'סיכום האימון'}</h1>
-    <div class="sub">${all ? 'כל הכבוד – שתה מים.' : 'כל אימון נחשב, גם חלקי.'}</div>
+  return `<div class="wrap fade-in"><div class="today fin"><div class="glow"></div><img class="pl3" src="${pose(all ? 'jump' : 'hero')}" alt=""><div class="tx">
+    <div class="name">${all ? 'סיימת!<br><em>כל הכבוד</em>' : 'סיכום<br><em>האימון</em>'}</div>
+    <div class="meta">${all ? 'עכשיו לשתות מים.' : 'כל אימון נחשב, גם חלקי.'}</div></div></div>
     <div class="tiles">${tile(String(run.minutes()), 'דקות', COL.white)}${tile(`${doneEx}/${numEx}`, 'תרגילים', all ? COL.good : COL.white)}
       ${tile(rate(ftM, ftT), 'עונשין', COL.gold)}${tile(rate(m, t), 'זריקות מהשדה', COL.accent)}</div>
     <div class="card hi"><h3 style="margin:0">איך היה?</h3><div class="muted small">לחיצה אחת שומרת את האימון ביומן, עם הזמן והקליעות.</div>
@@ -676,15 +736,17 @@ const A = {
   tab: el => { ui.tab = +el.dataset.v; ui.pendingDelete = -1; render(); window.scrollTo(0, 0); },
   sun: () => { S.sun = !S.sun; save(); applyTheme(); render(); },
   plansheet: () => { ui.modal = 'plan'; renderModal(); },
-  sel: el => {
-    const i = +el.dataset.v, cur = ui.sel === -1 ? nextSession() : ui.sel;
-    ui.sel = cur === i ? -2 : i; render();
-    const row = document.getElementById('s' + i); if (row && ui.sel === i) row.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  },
+  welcome: () => { S.seen = true; save(); ui.view = 'hub'; render(); window.scrollTo(0, 0); },
+  open: el => { ui.session = +el.dataset.s; ui.from = window.scrollY; ui.view = 'session'; render(); window.scrollTo(0, 0); },
+  back: () => { ui.view = 'hub'; render(); window.scrollTo(0, ui.from || 0); },
+  filter: el => { const x = document.querySelector('.pills').scrollLeft; ui.filter = +el.dataset.v; render(); document.querySelector('.pills').scrollLeft = x; },
+  logview: el => { ui.logAll = el.dataset.v === '1'; ui.pendingDelete = -1; render(); },
+  month: el => { ui.month += +el.dataset.v; render(); },
+  day2: el => { ui.day = +el.dataset.v; const d = new Date(ui.day), t = today0(); ui.month = (d.getFullYear() - t.getFullYear()) * 12 + d.getMonth() - t.getMonth(); ui.pendingDelete = -1; render(); },
   level: el => { S.level = +el.dataset.v; save(); render(); },
   day: el => { const n = trainDays() ^ (1 << +el.dataset.v); if (n) { S.days = n; save(); render(); } },
   toggle: el => { S.done ^= 1 << +el.dataset.s; save(); render(); },
-  resetplan: () => { S.done = 0; S.active = null; ui.sel = -1; save(); render(); },
+  resetplan: () => { S.done = 0; S.active = null; save(); render(); },
   workout: el => openWorkout(+el.dataset.s, el.dataset.r === '1'),
   logform: el => { openLogForm(+el.dataset.s); renderModal(); },
   demo: el => { ui.modal = { demo: { s: +el.dataset.s, e: +el.dataset.e } }; renderModal(); },
@@ -718,7 +780,8 @@ const A = {
     const d = ui.draft, date = addDays(new Date(), -d.daysAgo);
     addWorkout({ date: date.toISOString(), session: d.session, level: d.level, minutes: d.minutes, effort: d.effort,
       ftMade: Math.min(d.ftMade, d.ftTaken), ftTaken: d.ftTaken, shotsMade: Math.min(d.shotsMade, d.shotsTaken), shotsTaken: d.shotsTaken, note: d.note.trim() });
-    ui.modal = null; ui.sel = -1;
+    ui.modal = null;
+    if (ui.view === 'session') ui.view = 'hub';
     if (ui.view === 'workout') { run.session = -1; S.active = null; save(); ui.view = 'hub'; }
     render(); window.scrollTo(0, 0);
     toast(d.session >= 0 ? `כל הכבוד! אימון ${d.session + 1} נשמר ביומן` : 'כל הכבוד! האימון נשמר ביומן');
@@ -768,7 +831,7 @@ document.addEventListener('change', e => { if (e.target.id === 'p-role') { S.pro
 let touch0 = null;
 document.addEventListener('touchstart', e => {
   touch0 = null;
-  if (ui.view !== 'workout' || ui.modal || run.finished() || e.touches.length !== 1 || e.target.closest('.wbottom, .segs, input, textarea')) return;
+  if (ui.view !== 'workout' || ui.modal || run.finished() || e.touches.length !== 1 || e.target.closest('.player, .strip, input, textarea')) return;
   const t = e.touches[0]; touch0 = { x: t.clientX, y: t.clientY, at: performance.now() };
 }, { passive: true });
 document.addEventListener('touchend', e => {
