@@ -44,6 +44,7 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   ball: '<circle cx="12" cy="12" r="8.8"/><path d="M12 3.2v17.6M3.2 12h17.6M6 5.6c3.4 3.4 3.4 9.4 0 12.8M18 5.6c-3.4 3.4-3.4 9.4 0 12.8" stroke-width="1.7"/>',
   sliders: '<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/>',
+  camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.5-2.5h5L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   home: '<path d="M4 11l8-7 8 7v8.5a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19.5z"/>',
   play: '<path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/>',
@@ -68,6 +69,17 @@ function load() {
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('לא הצלחתי לשמור בפלאפון', true); }
+}
+// The player's own profile photo: a small square JPEG, kept apart from S because S is saved every few seconds during a workout.
+// It replaces only the profile pictures; the workout photos never change.
+const PHOTO_KEY = 'hoops-photo-v1';
+const goodPhoto = p => typeof p === 'string' && p.length < 600000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(p);
+let myPhoto = '';
+try { const p = localStorage.getItem(PHOTO_KEY); if (goodPhoto(p)) myPhoto = p; } catch (e) { /* storage is blocked: the default picture */ }
+function setPhoto(p) {
+  try { if (p) localStorage.setItem(PHOTO_KEY, p); else localStorage.removeItem(PHOTO_KEY); }
+  catch (e) { toast('לא הצלחתי לשמור את התמונה בפלאפון', true); return false; }
+  myPhoto = p; return true;
 }
 function applyTheme() {
   document.body.classList.toggle('sun', !!S.sun);
@@ -227,7 +239,7 @@ function renderModal() {
   let m = document.getElementById('modal');
   if (!ui.modal) { if (m) m.remove(); return; }
   if (!m) { m = document.createElement('div'); m.id = 'modal'; m.className = 'modal'; document.body.appendChild(m); }
-  const html = ui.modal === 'log' ? viewLogForm() : ui.modal === 'leave' ? viewLeave() : ui.modal === 'plan' ? viewPlanSheet() : ui.modal.demo ? viewDemo(ui.modal.demo) : '';
+  const html = ui.modal === 'log' ? viewLogForm() : ui.modal === 'leave' ? viewLeave() : ui.modal === 'plan' ? viewPlanSheet() : ui.modal === 'crop' ? viewCrop() : ui.modal.demo ? viewDemo(ui.modal.demo) : '';
   m.innerHTML = `<div class="sheet">${html}</div>`;
 }
 function toast(text, bad) {
@@ -248,7 +260,7 @@ function viewWelcome() {
 
 // ---------------------------------------------------------------- hub: four tabs in a floating bar, within thumb reach
 const TABS = [['בית', 'home', ''], ['יומן', 'plan', 'היומן שלי'], ['התקדמות', 'chart', 'ההתקדמות שלי'], ['פרופיל', 'me', 'הפרופיל שלי']];
-const avatar = () => `<button class="avatar" data-act="tab" data-v="3" aria-label="הפרופיל שלי"><img src="img/a14-face.webp" alt=""></button>`;
+const avatar = () => `<button class="avatar" data-act="tab" data-v="3" aria-label="הפרופיל שלי"><img src="${myPhoto || 'img/a14-face.webp'}" alt=""></button>`;
 function viewHub() {
   const name = S.profile.name.trim();
   const body = [viewPlanTab, viewLogTab, viewProgressTab, viewMeTab][ui.tab]();
@@ -435,8 +447,9 @@ function chart(vals, max, col) {
 function viewMeTab() {
   const p = S.profile;
   const inp = (k, label, type, ph, attrs = '') => `<div class="field"><label for="p-${k}">${label}</label><input id="p-${k}" type="${type}" value="${esc(p[k])}" placeholder="${ph}" ${attrs}></div>`;
-  return `<div class="today prof"><img class="pl3" src="${card(10)}" alt=""><div class="tx"><div class="name">${esc(p.name.trim() || 'השחקן שלי')}</div>
-      <div class="meta">${p.role >= 0 ? ROLES[p.role] : 'עוד לא נבחרה עמדה'}</div><div class="meta">${nf(`${nWorkouts(S.log.length)} · רמה: ${level(S.level).name}`)}</div></div></div>
+  return `<div class="today prof"><img class="pl3${myPhoto ? ' mine' : ''}" src="${myPhoto || card(10)}" alt=""><div class="tx"><div class="name">${esc(p.name.trim() || 'השחקן שלי')}</div>
+      <div class="meta">${p.role >= 0 ? ROLES[p.role] : 'עוד לא נבחרה עמדה'}</div><div class="meta">${nf(`${nWorkouts(S.log.length)} · רמה: ${level(S.level).name}`)}</div>
+      <div class="phb"><button class="btn" data-act="pickphoto">${ic('camera')}${myPhoto ? 'החלפה' : 'התמונה שלי'}</button>${myPhoto ? `<button class="btn" data-act="delphoto" aria-label="הסרת התמונה שלי">${ic('trash')}</button>` : ''}</div></div></div>
     <div class="card"><div class="row-sp"><div><div class="b">מצב שמש</div><div class="muted small">רקע בהיר וטקסט כהה – קריא יותר באור שמש חזק</div></div>
       <button class="switch ${S.sun ? 'on' : ''}" data-act="sun" role="switch" aria-checked="${!!S.sun}" aria-label="מצב שמש"><i></i></button></div></div>
     <div class="card"><h3 style="margin:0">הפרטים שלי</h3><div class="muted small">נשמר לבד, רק בפלאפון הזה.</div>
@@ -452,6 +465,65 @@ function viewMeTab() {
       ${navigator.share ? '<button class="btn block mt10" data-act="share">שתף עם חבר</button>' : ''}</div>
     <button class="btn ghost block mt14" style="color:${COL.bad}" data-act="wipe">מחק את כל הנתונים</button>`;
 }
+
+// ---------------------------------------------------------------- profile photo: choose, place in the circle, save
+const CROP = 480;	// side of the saved square, in pixels
+const picker = document.createElement('input');
+picker.type = 'file'; picker.accept = 'image/*'; picker.id = 'photofile'; picker.hidden = true;
+document.body.appendChild(picker);
+picker.addEventListener('change', () => {
+  const f = picker.files[0];
+  if (!f) return;
+  const url = URL.createObjectURL(f), img = new Image();
+  const done = () => { URL.revokeObjectURL(url); picker.value = ''; };	// emptied, so that the same file can be chosen again
+  img.onload = () => {
+    done();
+    if (!img.naturalWidth) return;
+    ui.crop = { img, z: 1, x: 0, y: 0 };
+    ui.crop.y = cropLimits().y * 0.4;	// faces are usually in the upper half of a photo
+    ui.modal = 'crop'; renderModal(); drawCrop();
+  };
+  img.onerror = () => { done(); toast('לא הצלחתי לפתוח את התמונה. נסה תמונה אחרת', true); };
+  img.src = url;
+});
+function viewCrop() {
+  return `<button class="close" data-act="close" aria-label="ביטול">${ic('x')}</button><h2>התמונה שלי</h2>
+    <div class="muted small">גרור את התמונה עד שהפנים בתוך העיגול.</div>
+    <div class="crop"><canvas id="cropc" width="${CROP}" height="${CROP}" role="img" aria-label="תצוגה של התמונה שבחרת"></canvas><i></i></div>
+    <label class="zoom"><span class="b">הגדלה</span><input type="range" id="cropz" min="1" max="4" step="0.01" value="${ui.crop.z}"></label>
+    <div class="btns mt14"><button class="btn big" data-act="pickphoto">תמונה אחרת</button><button class="btn primary big" data-act="savephoto">שמור</button></div>`;
+}
+const cropScale = () => CROP / Math.min(ui.crop.img.naturalWidth, ui.crop.img.naturalHeight) * ui.crop.z;
+const cropLimits = () => ({ x: (ui.crop.img.naturalWidth * cropScale() - CROP) / 2, y: (ui.crop.img.naturalHeight * cropScale() - CROP) / 2 });
+function drawCrop() {
+  const cv = document.getElementById('cropc'), c = ui.crop;
+  if (!cv || !c) return;
+  const m = cropLimits(), k = cropScale(), w = c.img.naturalWidth * k, h = c.img.naturalHeight * k, g = cv.getContext('2d');
+  c.x = clamp(c.x, -m.x, m.x); c.y = clamp(c.y, -m.y, m.y);	// the photo always covers the whole square
+  g.fillStyle = '#fff'; g.fillRect(0, 0, CROP, CROP);	// behind see-through pictures
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(c.img, (CROP - w) / 2 + c.x, (CROP - h) / 2 + c.y, w, h);
+}
+function zoomCrop(z) {
+  const c = ui.crop, was = c.z;
+  c.z = clamp(z, 1, 4); c.x *= c.z / was; c.y *= c.z / was;	// around the middle of the circle
+  drawCrop();
+}
+const fingers = new Map();
+document.addEventListener('pointerdown', e => {
+  if (e.target.id !== 'cropc') return;
+  e.target.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]);
+});
+document.addEventListener('pointermove', e => {
+  if (!fingers.has(e.pointerId) || ui.modal !== 'crop') return;
+  const cv = document.getElementById('cropc'), k = CROP / cv.clientWidth, was = fingers.get(e.pointerId);
+  const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  const two = fingers.size === 2, g0 = two ? gap() : 0;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  ui.crop.x += (e.clientX - was[0]) * k / fingers.size; ui.crop.y += (e.clientY - was[1]) * k / fingers.size;
+  if (two && g0 > 0) { zoomCrop(ui.crop.z * gap() / g0); document.getElementById('cropz').value = ui.crop.z; } else drawCrop();
+});
+for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, e => fingers.delete(e.pointerId));
 
 // ---------------------------------------------------------------- demo (animation from the game)
 function viewDemo({ s, e }) {
@@ -788,8 +860,14 @@ const A = {
     toast(d.session >= 0 ? `כל הכבוד! אימון ${d.session + 1} נשמר ביומן` : 'כל הכבוד! האימון נשמר ביומן');
   },
   // profile
+  pickphoto: () => picker.click(),
+  savephoto: () => {
+    if (!setPhoto(document.getElementById('cropc').toDataURL('image/jpeg', 0.86))) return;
+    ui.modal = null; ui.crop = null; render(); toast('התמונה שלך נשמרה');
+  },
+  delphoto: () => { if (confirm('להסיר את התמונה שלך ולחזור לתמונת השחקן?') && setPhoto('')) { render(); toast('חזרנו לתמונת השחקן'); } },
   export: () => {
-    const blob = new Blob([JSON.stringify({ app: 'hoops-training', version: 1, saved: new Date().toISOString(), data: S }, null, 1)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ app: 'hoops-training', version: 1, saved: new Date().toISOString(), data: S, photo: myPhoto }, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `hoops-training-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -799,7 +877,7 @@ const A = {
   share: () => navigator.share({ title: 'האימונים שלי', text: '12 אימוני כדורסל למגרש עם טיימר והדגמות', url: location.href.split('#')[0] }).catch(() => {}),
   wipe: () => {
     if (!confirm('למחוק את כל הנתונים מהפלאפון? היומן, הפרופיל וההתקדמות יימחקו ואי אפשר לבטל.')) return;
-    S = structuredClone(DEFAULTS); save(); applyTheme(); ui.modal = null; ui.tab = 0; render(); toast('הנתונים נמחקו');
+    S = structuredClone(DEFAULTS); save(); setPhoto(''); applyTheme(); ui.modal = null; ui.tab = 0; render(); toast('הנתונים נמחקו');
   },
 };
 // Steppers of the log form: dm-/dp- (made), tm-/tp- (attempts), 5 at a time like the game.
@@ -813,14 +891,15 @@ function stepDraft(a) {
 }
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
-  if (!el) { if (e.target.id === 'modal' && ui.modal !== 'log') A.close(); return; }
+  if (!el) { if (e.target.id === 'modal' && ui.modal !== 'log' && ui.modal !== 'crop') A.close(); return; }
   const a = el.dataset.act;
   if (A[a]) A[a](el);
   else if (/^(dm|dp|tm|tp)-/.test(a)) stepDraft(a);
 });
 document.addEventListener('input', e => {
   const id = e.target.id;
-  if (id === 'note' && ui.draft) ui.draft.note = e.target.value;
+  if (id === 'cropz') zoomCrop(+e.target.value);
+  else if (id === 'note' && ui.draft) ui.draft.note = e.target.value;
   else if (id.startsWith('p-')) {	// the profile saves as you type
     const k = id.slice(2);
     S.profile[k] = k === 'role' ? +e.target.value : e.target.value.trim();
@@ -849,7 +928,7 @@ document.addEventListener('change', e => {
   e.target.files[0].text().then(t => {
     const o = JSON.parse(t);
     if (!o || o.app !== 'hoops-training' || !o.data) throw new Error('bad');
-    S = Object.assign(structuredClone(DEFAULTS), o.data); save(); applyTheme(); ui.modal = null; render(); toast('הגיבוי שוחזר');
+    S = Object.assign(structuredClone(DEFAULTS), o.data); save(); if (goodPhoto(o.photo)) setPhoto(o.photo); applyTheme(); ui.modal = null; render(); toast('הגיבוי שוחזר');
   }).catch(() => toast('זה לא קובץ גיבוי של האפליקציה', true));
 });
 document.addEventListener('keydown', e => {

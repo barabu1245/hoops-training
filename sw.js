@@ -1,6 +1,6 @@
 // Offline support: the app files are cached on install, the demo videos when first played (and in the background).
 // Bump VERSION whenever app files change.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const SHELL = 'hoops-shell-' + VERSION;
 const MEDIA = 'hoops-media-v1';
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'content.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-180.png',
