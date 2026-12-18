@@ -860,7 +860,7 @@ const A = {
     toast(d.session >= 0 ? `כל הכבוד! אימון ${d.session + 1} נשמר ביומן` : 'כל הכבוד! האימון נשמר ביומן');
   },
   // profile
-  pickphoto: () => picker.click(),
+  pickphoto: () => { ui.picking = true; picker.click(); },
   savephoto: () => {
     if (!setPhoto(document.getElementById('cropc').toDataURL('image/jpeg', 0.86))) return;
     ui.modal = null; ui.crop = null; render(); toast('התמונה שלך נשמרה');
@@ -872,7 +872,7 @@ const A = {
     a.href = URL.createObjectURL(blob); a.download = `hoops-training-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   },
-  import: () => document.getElementById('importfile').click(),
+  import: () => { ui.picking = true; document.getElementById('importfile').click(); },
   install: async () => { if (installEvt) { installEvt.prompt(); installEvt = null; renderModal(); } },
   share: () => navigator.share({ title: 'האימונים שלי', text: '12 אימוני כדורסל למגרש עם טיימר והדגמות', url: location.href.split('#')[0] }).catch(() => {}),
   wipe: () => {
@@ -939,10 +939,45 @@ document.addEventListener('keydown', e => {
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
 
+// ---------------------------------------------------------------- updates itself when a new version is online
+// The new service worker takes over by itself; the page then reloads, but only on a main screen and at a quiet moment:
+// never during a workout, with an open window, while typing or choosing a file.
+let lastTouch = 0, updateTimer = 0;
+for (const n of ['pointerdown', 'keydown']) document.addEventListener(n, () => { lastTouch = Date.now(); ui.picking = false; }, true);
+const quiet = () => ui.view === 'hub' && !ui.modal && !ui.picking && Date.now() - lastTouch > 2000
+  && !document.activeElement?.matches('input, textarea, select');
+function updateWhenQuiet() {
+  if (updateTimer) return;
+  updateTimer = setInterval(() => {
+    if (!quiet()) return;
+    clearInterval(updateTimer);
+    try { sessionStorage.setItem('hoops-updated', JSON.stringify({ tab: ui.tab, y: window.scrollY })); } catch (e) { /* only the place on the screen is lost */ }
+    location.reload();
+  }, 500);
+}
+function afterUpdate() {
+  let u = null;
+  try { u = JSON.parse(sessionStorage.getItem('hoops-updated')); sessionStorage.removeItem('hoops-updated'); } catch (e) { /* a normal start */ }
+  if (!u) return;
+  if (ui.view === 'hub') { ui.tab = clamp(u.tab | 0, 0, TABS.length - 1); render(); window.scrollTo(0, +u.y || 0); }
+  toast('האפליקציה התעדכנה לגרסה החדשה');
+}
+
 // ---------------------------------------------------------------- start
 render();
+afterUpdate();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const sw = navigator.serviceWorker;
+  let controlled = !!sw.controller;	// the first visit also gets a controller, and that is not an update
+  sw.addEventListener('controllerchange', () => { if (controlled) updateWhenQuiet(); controlled = true; });
+  sw.register('sw.js').then(reg => {
+    // An installed app can stay open for days: look for a new version whenever the player comes back to it.
+    let checked = Date.now();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || Date.now() - checked < 60000) return;
+      checked = Date.now(); reg.update().catch(() => {});
+    });
+  }).catch(() => {});
   // The demos are cached in the background, so the app works on a court without internet.
   setTimeout(() => {
     if (!navigator.onLine || !window.caches) return;

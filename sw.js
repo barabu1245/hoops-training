@@ -1,6 +1,6 @@
 // Offline support: the app files are cached on install, the demo videos when first played (and in the background).
 // Bump VERSION whenever app files change.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const SHELL = 'hoops-shell-' + VERSION;
 const MEDIA = 'hoops-media-v1';
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'content.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-180.png',
@@ -9,8 +9,9 @@ const FILES = ['./', 'index.html', 'app.css', 'app.js', 'content.js', 'manifest.
   'img/a14-full.webp', 'img/a14-face.webp',
   ...Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).flatMap(n => [`img/w${n}.webp`, `img/w${n}c.webp`])];
 
+// 'no-cache': ask the server for each file, so that a new version never picks up old files from the browser's own cache.
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('hoops-shell-') && k !== SHELL).map(k => caches.delete(k))))
