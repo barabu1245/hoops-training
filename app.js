@@ -45,6 +45,7 @@ const ICONS = {
   ball: '<circle cx="12" cy="12" r="8.8"/><path d="M12 3.2v17.6M3.2 12h17.6M6 5.6c3.4 3.4 3.4 9.4 0 12.8M18 5.6c-3.4 3.4-3.4 9.4 0 12.8" stroke-width="1.7"/>',
   sliders: '<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/>',
   camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.5-2.5h5L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.4"/>',
+  note: '<path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.8V17H5a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 5 4.5z"/><path d="M8 9h8M8 12.6h5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   home: '<path d="M4 11l8-7 8 7v8.5a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19.5z"/>',
   play: '<path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/>',
@@ -237,9 +238,10 @@ function render() {
 }
 function renderModal() {
   let m = document.getElementById('modal');
+  placeFab();
   if (!ui.modal) { if (m) m.remove(); return; }
   if (!m) { m = document.createElement('div'); m.id = 'modal'; m.className = 'modal'; document.body.appendChild(m); }
-  const html = ui.modal === 'log' ? viewLogForm() : ui.modal === 'leave' ? viewLeave() : ui.modal === 'plan' ? viewPlanSheet() : ui.modal === 'crop' ? viewCrop() : ui.modal.demo ? viewDemo(ui.modal.demo) : '';
+  const html = ui.modal === 'log' ? viewLogForm() : ui.modal === 'leave' ? viewLeave() : ui.modal === 'plan' ? viewPlanSheet() : ui.modal === 'crop' ? viewCrop() : ui.modal === 'note' ? viewNote() : ui.modal.demo ? viewDemo(ui.modal.demo) : '';
   m.innerHTML = `<div class="sheet">${html}</div>`;
 }
 function toast(text, bad) {
@@ -465,6 +467,80 @@ function viewMeTab() {
       ${navigator.share ? '<button class="btn block mt10" data-act="share">שתף עם חבר</button>' : ''}</div>
     <button class="btn ghost block mt14" style="color:${COL.bad}" data-act="wipe">מחק את כל הנתונים</button>`;
 }
+
+// ---------------------------------------------------------------- notes about the app: a small button on every screen
+// Drag = move it, tap = write a note. The note remembers the screen and what was next to the button. Kept on this device until copied or shared.
+const NOTES_KEY = 'hoops-notes-v1';
+let N = { list: [], draft: '', x: 0, y: 0.3 };	// x, y: place of the button, 0..1 of the free space
+try { const o = JSON.parse(localStorage.getItem(NOTES_KEY)); if (o && Array.isArray(o.list)) N = Object.assign(N, o); } catch (e) { /* no notes yet */ }
+function saveNotes() {
+  try { localStorage.setItem(NOTES_KEY, JSON.stringify(N)); return true; } catch (e) { toast('לא הצלחתי לשמור את ההערה בפלאפון', true); return false; }
+}
+const fab = document.createElement('button');
+fab.id = 'fab'; fab.className = 'fab'; fab.setAttribute('aria-label', 'הערה על האפליקציה');
+document.body.appendChild(fab);
+let drag = null, dragged = false;
+const fabRoom = () => ({ x: Math.max(0, document.documentElement.clientWidth - fab.offsetWidth - 12), y: Math.max(0, window.innerHeight - fab.offsetHeight - 12) });
+function placeFab() {
+  fab.hidden = ui.modal === 'note';
+  if (!drag) {	// replacing the picture under a finger would end the drag
+    const fresh = N.list.filter(n => !n.sent).length;
+    fab.innerHTML = ic('note') + (fresh ? `<b>${fresh}</b>` : '');
+  }
+  const r = fabRoom();
+  fab.style.left = `${6 + clamp(+N.x || 0, 0, 1) * r.x}px`; fab.style.top = `${6 + clamp(+N.y || 0, 0, 1) * r.y}px`;
+}
+window.addEventListener('resize', placeFab);
+for (const n of ['mousedown', 'dragstart']) fab.addEventListener(n, e => e.preventDefault());	// otherwise the browser starts its own drag and cancels ours
+fab.addEventListener('pointerdown', e => {
+  const b = fab.getBoundingClientRect();
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - b.left, dy: e.clientY - b.top }; dragged = false;
+  fab.setPointerCapture(e.pointerId);
+});
+fab.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!dragged && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;	// a tap with a slightly moving finger
+  dragged = true;
+  const r = fabRoom();
+  N.x = r.x ? clamp((e.clientX - drag.dx - 6) / r.x, 0, 1) : 0; N.y = r.y ? clamp((e.clientY - drag.dy - 6) / r.y, 0, 1) : 0;
+  placeFab();
+});
+for (const n of ['pointerup', 'pointercancel']) fab.addEventListener(n, () => { if (drag && dragged) saveNotes(); drag = null; });
+fab.addEventListener('click', e => {
+  e.stopPropagation();
+  if (dragged) { dragged = false; return; }	// the end of a drag is not a tap
+  ui.noteAt = noteContext(); ui.noteBack = ui.modal; ui.modal = 'note';
+  fab.blur(); renderModal(); document.getElementById('notetext').focus();
+});
+/** The screen, in words, and the text next to the button. */
+function noteContext() {
+  const m = ui.modal;
+  let screen = ui.view === 'welcome' ? 'מסך פתיחה' : ui.view === 'session' ? sessionTitle(ui.session)
+    : ui.view === 'workout' ? `${sessionTitle(run.session)} · ${run.finished() ? 'סיכום' : run.steps[run.step]?.name || 'אימון'}` : TABS[ui.tab][0];
+  if (m) screen += ' · חלון: ' + (m === 'log' ? 'רישום ביומן' : m === 'plan' ? 'רמה וימים' : m === 'crop' ? 'תמונת פרופיל' : m === 'leave' ? 'יציאה מאימון' : 'הדגמה');
+  const b = fab.getBoundingClientRect();
+  const under = document.elementsFromPoint(b.left + b.width / 2, b.top + b.height / 2).find(x => !fab.contains(x) && x.closest('#app, .sheet'));
+  let el = under;
+  while (el && el.id !== 'app' && !el.textContent.trim()) el = el.parentElement;
+  const near = el && el.id !== 'app' ? el.textContent.replace(/[\s\u200E]+/g, ' ').trim().slice(0, 70) : '';
+  return { screen, near };
+}
+const noteText = list => 'הערות על האפליקציה "האימונים שלי"\n\n' + list.map(n => {
+  const d = new Date(n.date);
+  return `${N.list.indexOf(n) + 1}. ${n.text}\n   מסך: ${n.screen}${n.near ? `\n   ליד: ${n.near}` : ''}\n   ${shortDate(d)} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')} · ${n.size} · ${n.sun ? 'מצב שמש' : 'מצב כהה'}`;
+}).join('\n\n');
+function viewNote() {
+  const fresh = N.list.filter(n => !n.sent).length, all = N.list.length;
+  return `<button class="close" data-act="noteclose" aria-label="סגור">${ic('x')}</button><h2>הערה על האפליקציה</h2>
+    <div class="muted small">מסך: ${nf(ui.noteAt.screen)}</div>
+    <div class="field"><textarea id="notetext" maxlength="2000" aria-label="מה לשפר?" placeholder="מה לא טוב כאן? מה לשנות?">${esc(N.draft)}</textarea></div>
+    <button class="btn primary big block mt10" data-act="notesave">שמור הערה</button>
+    ${all ? `<h3 class="mt14">ההערות שלי (${nf(all)})</h3>${N.list.map((n, i) => `<div class="noterow"><div class="grow"><div class="b">${esc(n.text)}</div><div class="muted small">${nf(n.screen)}${n.sent ? ' · הועתקה' : ''}</div></div>
+      <button class="ib sm" data-act="notedel" data-v="${i}" aria-label="מחק הערה">${ic('trash')}</button></div>`).reverse().join('')}
+    <div class="btns"><button class="btn" data-act="notecopy">${fresh ? nf(fresh === 1 ? 'העתק הערה חדשה' : `העתק ${fresh} הערות חדשות`) : 'העתק שוב את הכול'}</button>${navigator.share ? '<button class="btn" data-act="noteshare">שתף</button>' : ''}</div>` : ''}`;
+}
+const notesToSend = () => { const f = N.list.filter(n => !n.sent); return f.length ? f : N.list; };
+function notesSent(list, text) { for (const n of list) n.sent = true; saveNotes(); renderModal(); toast(text); }
 
 // ---------------------------------------------------------------- profile photo: choose, place in the circle, save
 const CROP = 480;	// side of the saved square, in pixels
@@ -859,6 +935,22 @@ const A = {
     render(); window.scrollTo(0, 0);
     toast(d.session >= 0 ? `כל הכבוד! אימון ${d.session + 1} נשמר ביומן` : 'כל הכבוד! האימון נשמר ביומן');
   },
+  // notes about the app
+  noteclose: () => { ui.modal = ui.noteBack; ui.noteBack = null; renderModal(); if (ui.modal === 'crop') drawCrop(); last = performance.now(); },	// back to the window that was open
+  notesave: () => {
+    const text = N.draft.trim();
+    if (!text) { toast('כתוב קודם מה לשנות', true); document.getElementById('notetext').focus(); return; }
+    N.list.push({ text, ...ui.noteAt, date: new Date().toISOString(), size: `${window.innerWidth}×${window.innerHeight}`, sun: !!S.sun, sent: false });
+    N.draft = '';
+    if (!saveNotes()) { N.list.pop(); N.draft = text; return; }
+    A.noteclose(); toast('ההערה נשמרה');
+  },
+  notedel: el => { if (confirm('למחוק את ההערה?')) { N.list.splice(+el.dataset.v, 1); saveNotes(); renderModal(); } },
+  notecopy: async () => {
+    const list = notesToSend();
+    try { await navigator.clipboard.writeText(noteText(list)); notesSent(list, 'הועתק. עכשיו מדביקים בצ׳אט'); } catch (e) { toast('לא הצלחתי להעתיק', true); }
+  },
+  noteshare: async () => { const list = notesToSend(); try { await navigator.share({ text: noteText(list) }); notesSent(list, 'ההערות שותפו'); } catch (e) { /* cancelled */ } },
   // profile
   pickphoto: () => { ui.picking = true; picker.click(); },
   savephoto: () => {
@@ -876,8 +968,8 @@ const A = {
   install: async () => { if (installEvt) { installEvt.prompt(); installEvt = null; renderModal(); } },
   share: () => navigator.share({ title: 'האימונים שלי', text: '12 אימוני כדורסל למגרש עם טיימר והדגמות', url: location.href.split('#')[0] }).catch(() => {}),
   wipe: () => {
-    if (!confirm('למחוק את כל הנתונים מהפלאפון? היומן, הפרופיל וההתקדמות יימחקו ואי אפשר לבטל.')) return;
-    S = structuredClone(DEFAULTS); save(); setPhoto(''); applyTheme(); ui.modal = null; ui.tab = 0; render(); toast('הנתונים נמחקו');
+    if (!confirm('למחוק את כל הנתונים מהפלאפון? היומן, הפרופיל, ההתקדמות וההערות יימחקו ואי אפשר לבטל.')) return;
+    S = structuredClone(DEFAULTS); save(); setPhoto(''); N.list = []; N.draft = ''; saveNotes(); applyTheme(); ui.modal = null; ui.tab = 0; render(); toast('הנתונים נמחקו');
   },
 };
 // Steppers of the log form: dm-/dp- (made), tm-/tp- (attempts), 5 at a time like the game.
@@ -891,7 +983,7 @@ function stepDraft(a) {
 }
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
-  if (!el) { if (e.target.id === 'modal' && ui.modal !== 'log' && ui.modal !== 'crop') A.close(); return; }
+  if (!el) { if (e.target.id === 'modal' && ui.modal !== 'log' && ui.modal !== 'crop') { if (ui.modal === 'note') A.noteclose(); else A.close(); } return; }
   const a = el.dataset.act;
   if (A[a]) A[a](el);
   else if (/^(dm|dp|tm|tp)-/.test(a)) stepDraft(a);
@@ -899,6 +991,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const id = e.target.id;
   if (id === 'cropz') zoomCrop(+e.target.value);
+  else if (id === 'notetext') { N.draft = e.target.value; saveNotes(); }
   else if (id === 'note' && ui.draft) ui.draft.note = e.target.value;
   else if (id.startsWith('p-')) {	// the profile saves as you type
     const k = id.slice(2);
@@ -911,7 +1004,7 @@ document.addEventListener('change', e => { if (e.target.id === 'p-role') { S.pro
 let touch0 = null;
 document.addEventListener('touchstart', e => {
   touch0 = null;
-  if (ui.view !== 'workout' || ui.modal || run.finished() || e.touches.length !== 1 || e.target.closest('.player, .strip, input, textarea')) return;
+  if (ui.view !== 'workout' || ui.modal || run.finished() || e.touches.length !== 1 || e.target.closest('.player, .strip, .fab, input, textarea')) return;
   const t = e.touches[0]; touch0 = { x: t.clientX, y: t.clientY, at: performance.now() };
 }, { passive: true });
 document.addEventListener('touchend', e => {
@@ -932,7 +1025,7 @@ document.addEventListener('change', e => {
   }).catch(() => toast('זה לא קובץ גיבוי של האפליקציה', true));
 });
 document.addEventListener('keydown', e => {
-  if (ui.view !== 'workout' || ui.modal || e.target.closest('input,textarea')) return;
+  if (ui.view !== 'workout' || ui.modal || e.target.closest('input,textarea,.fab')) return;
   if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); A.primary(); }
 });
 
