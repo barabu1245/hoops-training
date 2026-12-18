@@ -48,9 +48,9 @@ const ICONS = {
   home: '<path d="M4 11l8-7 8 7v8.5a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19.5z"/>',
   play: '<path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/>',
 };
-// Player pictures: the game's own 3D player, cut out (img/<pose>.webp), one per session.
-const POSES = ['low', 'layup', 'finish', 'hold', 'set', 'release', 'cross', 'follow', 'run', 'guard', 'jump', 'hero'];
-const pose = p => `img/${p}.webp`;
+// Photos of the academy's player (img/a14-<shot>.webp), one shot per session.
+const POSES = ['ball', 'wide', 'side', 'portrait', 'jersey', 'arena', 'low', 'wide', 'side', 'ball', 'portrait', 'arena'];
+const pose = p => `img/a14-${p}.webp`;
 const MAIN_KIND = [0, 0, 1, 4, 1, 1, 0, 1, 2, 3, 4, 4];	// what each session is mostly about (tag and filter)
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
@@ -239,7 +239,7 @@ const sunBtn = () => `<button class="ib" data-act="sun" aria-label="${S.sun ? '�
 // ---------------------------------------------------------------- welcome (first visit only)
 const cta = (act, text, attrs = '') => `<button class="cta" data-act="${act}" ${attrs}><span class="knob">${ic('next')}</span><span class="tx">${text}</span><span class="arr">${ic('next')}${ic('next')}</span></button>`;
 function viewWelcome() {
-  return `<div class="welcome"><div class="glow"></div><img class="wimg" src="${pose('hero')}" alt="">
+  return `<div class="welcome"><img class="wimg" src="${pose('full')}" alt="">
     <div class="wl"><div class="brand">${ic('ball')}<b>HOOPS</b> ACADEMY</div></div>
     <div class="wt"><h1>משתפרים<br><em>בכל אימון</em></h1>
       <p>${nf(`${NS} אימוני כדורסל למגרש אמיתי, עם הדגמות, טיימר ומעקב.`)}</p>${cta('welcome', 'בוא נתחיל')}</div></div>`;
@@ -276,13 +276,13 @@ function viewPlanTab() {
   // Today's workout: one tap starts it, a tap on the card shows what is inside.
   if (next >= 0) {
     const resume = S.active && S.active.session === next, s = C.sessions[next];
-    h += `<div class="today" data-act="open" data-s="${next}"><div class="glow"></div><img class="pl3" src="${pose(POSES[next])}" alt="">
+    h += `<div class="today" data-act="open" data-s="${next}"><img class="pl3" src="${pose(POSES[next])}" alt="">
       <div class="tx">${tag(MAIN_KIND[next])}<div class="when">${resume ? 'עצרת באמצע' : `האימון הבא · ${whenText(daysToNext())}`}</div>
       <div class="name">${nf(s.title)}</div>
       <div class="meta">${ic('clock')}${nf(`${lv.minutes} דקות · ${s.exercises.length} תרגילים`)}</div>
       <button class="btn primary go" data-act="workout" data-s="${next}" data-r="${resume ? 1 : 0}">${ic('play')}${resume ? 'המשך' : 'התחל אימון'}</button></div></div>`;
   } else {
-    h += `<div class="today"><div class="glow"></div><img class="pl3" src="${pose('hero')}" alt=""><div class="tx"><div class="name">סיימת את כל ${nf(NS)} האימונים!</div>
+    h += `<div class="today"><img class="pl3" src="${pose('portrait')}" alt=""><div class="tx"><div class="name">סיימת את כל ${nf(NS)} האימונים!</div>
       <div class="meta">אפשר להתחיל סבב חדש, כדאי ברמה אחת מעל.</div><button class="btn primary go" data-act="resetplan">סבב חדש</button></div></div>`;
   }
   const stat = (icn, l, v) => `<div class="st"><i>${ic(icn)}</i><div><span>${l}</span><b>${nf(v)}</b></div></div>`;
@@ -313,7 +313,7 @@ function viewSession(i) {
   const list = s.exercises.map((x, e) => `<button class="exr" data-act="demo" data-s="${i}" data-e="${e}" aria-label="הדגמה: ${esc(x.name)}">
       <span class="thumb">${x.scene ? `<img src="${media(x.scene)}.jpg" alt="" loading="lazy">` : ''}<span class="pl">${ic('play')}</span></span>
       <span class="grow"><b>${nf(x.name)}</b><span class="d">${nf(x.dose[S.level])}</span></span></button>`).join('');
-  return `<div class="sess"><div class="shero"><div class="glow"></div><img src="${pose(POSES[i])}" alt="">
+  return `<div class="sess"><div class="shero"><img src="${pose(POSES[i])}" alt="">
       <div class="stop"><button class="ib" data-act="back" aria-label="חזרה">${ic('prev')}</button><b>${nf(`אימון ${i + 1}`)}</b>${sunBtn()}</div></div>
     <div class="ssheet"><div class="handle"></div>
       <div class="tr">${tag(MAIN_KIND[i])}${d ? `<span class="ok">${ic('check')}בוצע</span>` : ''}</div>
@@ -434,7 +434,7 @@ function chart(vals, max, col) {
 function viewMeTab() {
   const p = S.profile;
   const inp = (k, label, type, ph, attrs = '') => `<div class="field"><label for="p-${k}">${label}</label><input id="p-${k}" type="${type}" value="${esc(p[k])}" placeholder="${ph}" ${attrs}></div>`;
-  return `<div class="today prof"><div class="glow"></div><img class="pl3" src="${pose('hero')}" alt=""><div class="tx"><div class="name">${esc(p.name.trim() || 'השחקן שלי')}</div>
+  return `<div class="today prof"><img class="pl3" src="${pose('portrait')}" alt=""><div class="tx"><div class="name">${esc(p.name.trim() || 'השחקן שלי')}</div>
       <div class="meta">${p.role >= 0 ? ROLES[p.role] : 'עוד לא נבחרה עמדה'}</div><div class="meta">${nf(`${nWorkouts(S.log.length)} · רמה: ${level(S.level).name}`)}</div></div></div>
     <div class="card"><div class="row-sp"><div><div class="b">מצב שמש</div><div class="muted small">רקע בהיר וטקסט כהה – קריא יותר באור שמש חזק</div></div>
       <button class="switch ${S.sun ? 'on' : ''}" data-act="sun" role="switch" aria-checked="${!!S.sun}" aria-label="מצב שמש"><i></i></button></div></div>
@@ -489,7 +489,7 @@ function viewWorkout() {
   const strip = run.steps.map((s, i) => {
     const sc = s.exercise >= 0 && exs[s.exercise].scene;
     return `<button class="${i === run.step ? 'on' : ''} ${run.done[i] ? 'dn' : ''}" data-act="goto" data-v="${i}" aria-label="${esc(s.name)}">
-      ${sc ? `<img src="${media(sc)}.jpg" alt="">` : `<img class="cutp" src="${pose(s.type === 'warmup' ? 'run' : 'hero')}" alt="">`}${run.done[i] ? `<i>${ic('check')}</i>` : ''}</button>`;
+      ${sc ? `<img src="${media(sc)}.jpg" alt="">` : `<img class="cutp" src="${pose(s.type === 'warmup' ? 'wide' : 'arena')}" alt="">`}${run.done[i] ? `<i>${ic('check')}</i>` : ''}</button>`;
   }).join('');
   const anim = ui.slide > 0 ? 'slide-next' : ui.slide < 0 ? 'slide-prev' : 'fade-in';
   ui.slide = 0;
@@ -498,7 +498,7 @@ function viewWorkout() {
       <div class="grow"><div class="ttl">${nf(st.exercise >= 0 ? `תרגיל ${st.exercise + 1} מתוך ${numEx}` : st.type === 'warmup' ? 'חימום' : 'שחרור')}</div><div class="muted small b" id="wtime"></div></div>
       ${sunBtn()}</div></div>
     <div class="${anim}">
-    <div class="stage">${x && x.scene ? `<video src="${media(x.scene)}.mp4" poster="${media(x.scene)}.jpg" autoplay loop muted playsinline></video>` : `<div class="glow"></div><img src="${pose(st.type === 'warmup' ? 'run' : 'hero')}" alt="">`}</div>
+    <div class="stage">${x && x.scene ? `<video src="${media(x.scene)}.mp4" poster="${media(x.scene)}.jpg" autoplay loop muted playsinline></video>` : `<img src="${pose(st.type === 'warmup' ? 'wide' : 'arena')}" alt="">`}</div>
     <div class="strip" id="strip">${strip}</div>
     <div class="wname ${st.name.length > 34 ? 'long' : ''}">${nf(st.name)}</div><div class="wdose">${nf(st.dose)}</div>`;
   // Timer card: takes the colour of the phase, tapping it starts / pauses.
@@ -615,7 +615,7 @@ function viewSummary() {
     return `<div class="ex"><span class="badge" style="width:30px;height:30px;font-size:15px;background:${d ? COL.good : 'var(--badge)'}">${d ? '✓' : '–'}</span>
       <div class="grow" style="color:${d ? COL.white : COL.muted};font-weight:${d ? 700 : 400}">${nf(s.name)}</div><span class="gold b">${nf(count)}</span></div>`;
   }).join('');
-  return `<div class="wrap fade-in"><div class="today fin"><div class="glow"></div><img class="pl3" src="${pose(all ? 'jump' : 'hero')}" alt=""><div class="tx">
+  return `<div class="wrap fade-in"><div class="today fin"><img class="pl3" src="${pose(all ? 'arena' : 'portrait')}" alt=""><div class="tx">
     <div class="name">${all ? 'סיימת!<br><em>כל הכבוד</em>' : 'סיכום<br><em>האימון</em>'}</div>
     <div class="meta">${all ? 'עכשיו לשתות מים.' : 'כל אימון נחשב, גם חלקי.'}</div></div></div>
     <div class="tiles">${tile(String(run.minutes()), 'דקות', COL.white)}${tile(`${doneEx}/${numEx}`, 'תרגילים', all ? COL.good : COL.white)}
