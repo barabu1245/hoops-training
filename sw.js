@@ -1,12 +1,13 @@
 // Offline support: the app files are cached on install, the demo videos when first played (and in the background).
 // Bump VERSION whenever app files change.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const SHELL = 'hoops-shell-' + VERSION;
 const MEDIA = 'hoops-media-v1';
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'content.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-180.png',
   'sounds/whistle.m4a', 'sounds/swish.m4a', 'sounds/buzzer.m4a', 'sounds/cheer.m4a', 'sounds/success.m4a', 'sounds/click.m4a',
   ...['he', 'la'].flatMap(s => [500, 700, 900].map(w => `fonts/heebo-${s}-${w}.woff2`)),
-  ...['arena', 'ball', 'face', 'full', 'jersey', 'low', 'portrait', 'side', 'wide'].map(p => `img/a14-${p}.webp`)];
+  'img/a14-full.webp', 'img/a14-face.webp',
+  ...Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).flatMap(n => [`img/w${n}.webp`, `img/w${n}c.webp`])];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
