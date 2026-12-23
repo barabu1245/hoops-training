@@ -10,6 +10,9 @@ model = None
 src = open(os.path.join(ROOT, 'coach.js'), encoding='utf-8').read().split('const COACH_PLANS')[0]
 for m in re.finditer(r"\b([a-z]\w*): '([^']*)'", src): LINES[m[1]] = m[2]
 
+# Words that are written one way and said another way (the subtitles keep the normal spelling).
+SAY = {'miss': 'אֶחְטֵאתָ? לא נורא. הזריקה הבאה שלך.'}
+
 def run(*a): return subprocess.run(a, capture_output=True, text=True, encoding='utf-8', errors='replace')
 def length(f): return float(run('ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f).stdout)
 
@@ -79,7 +82,7 @@ def index():
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
-    if sys.argv[1:2] == ['text']: print('\n\n[long pause] '.join(LINES[i] for i in sys.argv[2:]))
+    if sys.argv[1:2] == ['text']: print('\n\n[long pause] '.join(SAY.get(i, LINES[i]) for i in sys.argv[2:]))
     elif sys.argv[1:2] == ['cut']:
         for part in ' '.join(sys.argv[2:]).split(' -- '): cut(part.split()[0], part.split()[1:])
     else: index()

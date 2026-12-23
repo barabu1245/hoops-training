@@ -135,6 +135,8 @@ const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e)
 document.addEventListener('pointerdown', unlockAudio, { passive: true });
 
 // ---------------------------------------------------------------- guided workout (port of FHoopsWorkoutRun)
+/** Shots are recorded once, after the set: nobody can touch the phone while playing. */
+const bySet = st => st.count && st.sets.every(s => s.reps > 0 && s.reps <= 30 && !s.makes);
 class Run {
   constructor() { this.session = -1; this.steps = []; }
   active() { return this.session >= 0 && this.steps.length > 0; }
@@ -146,6 +148,7 @@ class Run {
     this.steps = C.sessions[session].workout[lvl];
     const n = this.steps.length;
     this.made = Array(n).fill(0); this.missed = Array(n).fill(0); this.planned = Array(n).fill(0); this.done = Array(n).fill(0);
+    this.per = this.steps.map(() => []);	// makes of every set, for the exercises that are recorded once per set
     this.step = 0; this.set = 0; this.phase = 'ready'; this.paused = false;
     this.left = 0; this.phaseTime = 0; this.phaseLength = 0; this.seconds = 0;
   }
@@ -153,12 +156,13 @@ class Run {
     this.start(p.session, p.level);
     this.seconds = p.seconds || 0;
     for (const k of ['made', 'missed', 'planned', 'done']) (p[k] || []).forEach((v, i) => { if (i < this[k].length) this[k][i] = v; });
+    (p.per || []).forEach((v, i) => { if (i < this.per.length && Array.isArray(v)) this.per[i] = v.map(x => (Number.isFinite(x) ? x : undefined)); });
     if (p.step >= this.steps.length) { this.step = this.steps.length; this.phase = 'finished'; }
     else { this.goTo(p.step); this.set = clamp(p.set || 0, 0, this.cur().sets.length - 1); }
   }
   store() {
     return { session: this.session, level: this.level, step: this.finished() ? this.steps.length : this.step, set: this.set, seconds: this.seconds,
-      made: [...this.made], missed: [...this.missed], planned: [...this.planned], done: [...this.done] };
+      made: [...this.made], missed: [...this.missed], planned: [...this.planned], done: [...this.done], per: this.per.map(v => Array.from(v, x => x ?? null)) };
   }
   goTo(n) {
     this.paused = false; this.set = 0; this.left = this.phaseTime = this.phaseLength = 0;
@@ -169,7 +173,7 @@ class Run {
   endSet(ch) {
     const st = this.cur(), s = this.curSet();
     if (!st || !s) return null;
-    if (st.count && s.reps > 0 && !s.makes) this.planned[this.step] += s.reps;
+    if (st.count && s.reps > 0 && !s.makes && !bySet(st)) this.planned[this.step] += s.reps;
     if (this.set + 1 < st.sets.length) {
       const rest = s.rest;
       this.set++;
@@ -209,6 +213,14 @@ class Run {
         return this.endSet(ch);
     }
     return null;
+  }
+  /** n shots of this set went in. Only recorded sets count as attempts. */
+  setMade(set, n) {
+    const i = this.step, p = this.per[i], sets = this.steps[i].sets;
+    p[set] = clamp(n, 0, sets[set].reps);
+    this.made[i] = this.planned[i] = 0;
+    sets.forEach((s, k) => { if (p[k] >= 0) { this.made[i] += p[k]; this.planned[i] += s.reps; } });
+    this.missed[i] = this.planned[i] - this.made[i];
   }
   addMade(d) { this.made[this.step] = clamp(this.made[this.step] + d, 0, 999); }
   addMissed(d) { this.missed[this.step] = clamp(this.missed[this.step] + d, 0, 999); }
@@ -331,17 +343,17 @@ function viewSession(i) {
   const list = s.exercises.map((x, e) => `<button class="exr" data-act="demo" data-s="${i}" data-e="${e}" aria-label="הדגמה: ${esc(x.name)}">
       <span class="thumb">${x.scene ? `<img src="${media(x.scene)}.jpg" alt="" loading="lazy">` : ''}<span class="pl">${ic('play')}</span></span>
       <span class="grow"><b>${nf(x.name)}</b><span class="d">${nf(x.dose[S.level])}</span></span></button>`).join('');
-  return `<div class="sess"><div class="shero"><img src="${photo(i)}" alt="">
+  return `<div class="sess ${resume ? 'two' : ''}"><div class="shero"><img src="${photo(i)}" alt="">
       <div class="stop"><button class="ib" data-act="back" aria-label="חזרה">${ic('prev')}</button><b>${nf(`אימון ${i + 1}`)}</b>${sunBtn()}</div></div>
     <div class="ssheet"><div class="handle"></div>
       <div class="tr">${tag(MAIN_KIND[i])}${d ? `<span class="ok">${ic('check')}בוצע</span>` : ''}</div>
       <h1>${nf(s.title)}</h1><div class="muted">${nf(s.goal)}</div>
       <div class="facts"><div><b>${nf(lv.minutes)}</b><span>דקות</span></div><div><b>${nf(s.exercises.length)}</b><span>תרגילים</span></div><button data-act="plansheet"><b>${esc(lv.name)}</b><span>רמה · שנה</span></button></div>
       <div class="sec"><h2>התרגילים</h2><span class="muted small b">לחיצה פותחת הדגמה</span></div>
-      ${coach.has(i) ? `<div class="card cch"><span class="cico">${ic('voice')}</span><div class="grow"><div class="b">מאמן קולי</div><div class="muted small">מסביר כל תרגיל, אומר מתי להתחיל ומתי לעצור, ונותן כוח באמצע</div>${IOS ? '<div class="muted small mt6">באייפון: מבטלים את המצב השקט ומגבירים את הווליום.</div>' : ''}</div>
+      ${coach.has(i) ? `<div class="card cch"><span class="cico">${ic('voice')}</span><div class="grow"><div class="b">מאמן קולי</div><div class="muted small">מסביר כל תרגיל, אומר מתי להתחיל ומתי לעצור, ונותן כוח באמצע. ממשיך לדבר גם כשהמסך נעול.</div>${IOS ? '<div class="muted small mt6">באייפון: מבטלים את המצב השקט ומגבירים את הווליום.</div>' : ''}</div>
         <button class="switch ${S.coach !== false ? 'on' : ''}" data-act="coach" role="switch" aria-checked="${S.coach !== false}" aria-label="מאמן קולי"><i></i></button></div>` : ''}<div class="note1">${nf(`לפני: ${lv.warmUp}`)}</div>${list}<div class="note1">${nf(`בסוף: ${lv.coolDown}`)}</div>
       ${d ? `<button class="btn ghost block mt14" data-act="toggle" data-s="${i}">בטל סימון "בוצע"</button>` : `<button class="btn ghost block mt14" data-act="logform" data-s="${i}">כבר עשיתי אותו – רשום ביומן</button>`}</div>
-    <div class="fixcta">${cta('workout', resume ? 'המשך את האימון' : 'התחל אימון', `data-s="${i}" data-r="${resume ? 1 : 0}"`)}</div></div>`;
+    <div class="fixcta">${cta('workout', resume ? 'המשך את האימון' : 'התחל אימון', `data-s="${i}" data-r="${resume ? 1 : 0}"`)}${resume ? `<button class="btn block again" data-act="fresh" data-s="${i}">${ic('undo')}התחל מחדש</button>` : ''}</div></div>`;
 }
 
 function viewPlanSheet() {
@@ -646,7 +658,7 @@ function viewWorkout() {
   }).join('');
   const anim = ui.slide > 0 ? 'slide-next' : ui.slide < 0 ? 'slide-prev' : 'fade-in';
   ui.slide = 0;
-  let h = `<div class="wrap wk ${st.count ? 'cnting' : ''}"><div class="wtop"><div class="wbar">
+  let h = `<div class="wrap wk ${st.count ? 'cnting' : ''} ${bySet(st) ? 'byset' : ''} ${bySet(st) && st.sets.some(s => s.reps > 15) ? 'many' : ''}"><div class="wtop"><div class="wbar">
       <button class="ib" data-act="leave" aria-label="יציאה מהאימון">${ic('x')}</button>
       <div class="grow"><div class="ttl">${nf(st.exercise >= 0 ? `תרגיל ${st.exercise + 1} מתוך ${numEx}` : st.type === 'warmup' ? 'חימום' : 'שחרור')}</div><div class="muted small b" id="wtime"></div></div>
       ${coach.has(run.session) ? `<button class="ib ${S.coach !== false ? 'von' : ''}" data-act="coach" aria-pressed="${S.coach !== false}" aria-label="המאמן הקולי">${ic(S.coach !== false ? 'voice' : 'mute')}</button>` : ''}${sunBtn()}</div></div>
@@ -655,11 +667,12 @@ function viewWorkout() {
     <div class="strip" id="strip">${strip}</div>
     <div class="wname ${st.name.length > 34 ? 'long' : ''}">${nf(st.name)}</div><div class="wdose">${nf(st.dose)}</div>`;
   // Timer card: takes the colour of the phase, tapping it starts / pauses.
-  h += `<div class="timer" id="wtimer" role="button" aria-label="התחל או עצור"><div class="tl"><div class="phase" id="wphase"></div><div class="setline" id="wset"></div>
+  h += `<div class="timer" id="wtimer" role="button" aria-label="התחל או עצור"><div class="tl"><div class="phase" id="wphase"></div><div class="setline" id="wset"></div><div class="settip" id="wtip"></div>
       <div class="sc"><span id="wcount"></span><span class="setdots">${st.sets.length > 1 && st.sets.length <= 12 ? st.sets.map((_, i) => `<i id="d${i}"></i>`).join('') : ''}</span><span class="muted" id="wwatch"></span></div></div>
       <div class="bigt" id="wbig"></div></div>`;
-  // Counting shots: big buttons for between shots.
-  if (st.count) {
+  // Counting shots: one tap after every set, or (long and open sets) big buttons for between shots.
+  if (bySet(st)) h += `<div class="card bys" id="bys"><div class="ct" id="ctitle"></div><div class="cnums" id="cnums"></div><div class="cchips" id="cchips"></div></div>`;
+  else if (st.count) {
     const planned = st.sets.every(s => s.reps > 0 && !s.makes);
     h += `<div class="cnt">
       <button class="btn cbtn made" data-act="made" data-v="1"><span class="num" id="cm"></span><span class="lab">${ic('check')}נכנס</span></button>
@@ -683,6 +696,20 @@ function viewWorkout() {
 function centerStrip() {
   const b = document.getElementById('strip'), o = b && b.querySelector('.on');
   if (o) b.scrollLeft += o.getBoundingClientRect().left + o.offsetWidth / 2 - b.getBoundingClientRect().left - b.offsetWidth / 2;
+}
+/** The set that is recorded now: the one being played, or in the rest the one that has just ended. */
+function countSet() {
+  if (ui.cs != null) return ui.cs;
+  return run.phase !== 'work' && run.set > 0 ? run.set - 1 : run.set;
+}
+function liveCount(set, st) {
+  const key = `${run.step}|${run.set}|${run.phase}`;
+  if (ui.csKey !== key) { ui.csKey = key; ui.cs = null; ui.askSkip = false; }
+  const t = countSet(), per = run.per[run.step], n = st.sets[t].reps;
+  const label = st.sets[t].label ? ` ${st.sets[t].label}` : '';
+  set('ctitle', nf(run.phase === 'work' && t === run.set ? `בסוף הסט: כמה נכנסו${label}?` : `כמה נכנסו${label}?`));
+  set('cchips', st.sets.length < 2 ? '' : st.sets.map((s, i) => `<button class="${i === t ? 'on' : ''}" data-act="countset" data-v="${i}">${nf(`${s.label || `סט ${i + 1}`}: ${per[i] >= 0 ? `${per[i]}/${s.reps}` : '–'}`)}</button>`).join(''));
+  set('cnums', Array.from({ length: n + 1 }, (_, i) => `<button class="btn ${per[t] === i ? 'on' : ''}" data-act="count" data-v="${i}">${i}</button>`).join(''));
 }
 /** Updates the parts of the workout screen that change every frame (the rest is rebuilt only when the step changes). */
 function live() {
@@ -722,6 +749,8 @@ function live() {
     if (run.phase === 'rest') line = line ? 'הבא: ' + line : 'ואז עוד סט';
   }
   set('wset', nf(line));
+  set('wtip', st.type === 'exercise' && s && s.tip ? nf(s.tip) : '');
+  if (bySet(st)) liveCount(set, st);
   // The whole card takes the phase colour; it is a button whenever the main action is start / pause.
   const timed = s && s.work > 0;
   const tappable = run.paused || run.phase === 'ready' || run.phase === 'prep' || run.phase === 'rest' || (run.phase === 'work' && timed);
@@ -765,8 +794,9 @@ function viewSummary() {
     const d = run.done[i] === 1;
     let count = '';
     if (s.count && run.made[i] + run.missed[i] > 0) count = (run.planned[i] > 0 || run.missed[i] > 0) ? `${run.made[i]}/${run.taken(i)} נכנסו` : `${run.made[i]} נכנסו`;
+    const sides = bySet(s) && s.sets.length > 1 && run.per[i].some(x => x >= 0) ? `<div class="muted small">${nf(s.sets.map((x, k) => `${x.label || `סט ${k + 1}`}: ${run.per[i][k] >= 0 ? `${run.per[i][k]}/${x.reps}` : '–'}`).join(' · '))}</div>` : '';
     return `<div class="ex"><span class="badge" style="width:30px;height:30px;font-size:15px;background:${d ? COL.good : 'var(--badge)'}">${d ? '✓' : '–'}</span>
-      <div class="grow" style="color:${d ? COL.white : COL.muted};font-weight:${d ? 700 : 400}">${nf(s.name)}</div><span class="gold b">${nf(count)}</span></div>`;
+      <div class="grow" style="color:${d ? COL.white : COL.muted};font-weight:${d ? 700 : 400}">${nf(s.name)}${sides}</div><span class="gold b">${nf(count)}</span></div>`;
   }).join('');
   return `<div class="wrap fade-in"><div class="today fin"><img class="pl3" src="${card(all ? 11 : 3)}" alt=""><div class="tx">
     <div class="name">${all ? 'סיימת!<br><em>כל הכבוד</em>' : 'סיכום<br><em>האימון</em>'}</div>
@@ -847,7 +877,7 @@ function goTo(step) { settleCount(); coach.reset(); run.goTo(step); storeWorkout
 function settleCount() {
   if (!run.active() || run.finished()) return;
   const st = run.cur(), i = run.step;
-  if (!st.count || run.done[i] || run.made[i] === 0 || !st.sets.every(s => s.reps > 0 && !s.makes)) return;
+  if (!st.count || bySet(st) || run.done[i] || run.made[i] === 0 || !st.sets.every(s => s.reps > 0 && !s.makes)) return;
   if (run.phase === 'work' || run.made[i] > run.planned[i]) run.planned[i] += st.sets[run.set].reps;
   run.planned[i] = Math.max(run.planned[i], run.made[i]);
 }
@@ -861,8 +891,8 @@ function workoutToLog() {
 
 // Real time: a locked phone throttles timers, so the elapsed time is applied in small steps when the page wakes up.
 let last = performance.now(), storeAt = 0;
-function frame(now) {
-  const dtAll = Math.min((now - last) / 1000, 600);
+function step(now) {
+  const dtAll = clamp((now - last) / 1000, 0, 600);
   last = now;
   if (ui.view === 'workout' && run.active() && !run.finished() && ui.modal == null) {
     let rest = dtAll;
@@ -870,8 +900,64 @@ function frame(now) {
     if (now > storeAt) { storeAt = now + 3000; S.active = run.store(); save(); }
   }
   coach.tick(dtAll > 2);
-  requestAnimationFrame(frame);
+  bg.sync(now);
 }
+function frame(now) { step(now); requestAnimationFrame(frame); }
+
+// The coach also works with a locked screen. The phone keeps a page alive only while it plays media, so a sound that nobody can hear
+// runs during the workout. It also puts the workout on the lock screen (and on headphone buttons): pause, continue, next.
+const bg = {
+  el: null, on: false, lost: false, own: false, key: '', worker: null, tried: 0,
+  want: () => ui.view === 'workout' && run.active() && S.coach !== false && coach.has(run.session) && (!run.finished() || coach.speaking()),
+  make() {
+    const rate = 8000, n = rate * 10, v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round((Math.random() - 0.5) * 60), true);	// about -65 dB: a completely silent page is put to sleep
+    const a = this.el = new Audio(URL.createObjectURL(new Blob([v.buffer], { type: 'audio/wav' })));
+    a.loop = true;
+    // Paused by the phone itself (a call, another player): with a locked screen the workout waits too.
+    a.addEventListener('pause', () => { if (this.own || !this.on) return; this.lost = true; if (document.hidden) this.hold(true); });
+    a.addEventListener('playing', () => { if (this.lost) { this.lost = false; if (document.hidden) this.hold(false); } });
+    // Timers of a hidden page are slowed down, those of a worker are not.
+    this.worker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 100)'], { type: 'text/javascript' })));
+    this.worker.onmessage = () => { if (document.hidden && this.on) step(performance.now()); };
+  },
+  hold(p) { if (run.active() && !run.finished() && run.paused !== p) { run.paused = p; live(); storeWorkout(); } },
+  play() { this.tried = performance.now(); this.own = false; this.el.play().catch(() => {}); },
+  pause() { this.own = true; this.el.pause(); },
+  sync(now) {
+    const w = this.want(), ms = navigator.mediaSession;
+    if (!w) { if (this.on) { this.on = false; this.pause(); this.key = ''; if (ms) { ms.metadata = null; ms.playbackState = 'none'; } } return; }
+    if (!this.on) { if (!this.el) this.make(); this.on = true; this.lost = false; this.handlers(true); }
+    const still = run.paused || ui.modal != null;
+    if (still && !this.el.paused) this.pause();
+    else if (!still && this.el.paused && !this.lost && now - this.tried > 1500) this.play();
+    if (document.hidden && actx && actx.state !== 'running' && now - this.tried > 1000) { this.tried = now; actx.resume().catch(() => {}); }
+    if (!ms || !window.MediaMetadata || run.finished()) return;
+    ms.playbackState = still ? 'paused' : 'playing';
+    const key = `${run.step}|${run.set}`;
+    if (key === this.key) return;
+    this.key = key;
+    const st = run.cur(), s = run.curSet();
+    ms.metadata = new MediaMetadata({ title: s && s.label ? `${st.name.split(':')[0]} · ${s.label}` : st.name, artist: 'עומר, המאמן שלך', album: `אימון ${run.session + 1}`,
+      artwork: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] });
+  },
+  handlers() {
+    const ms = navigator.mediaSession; if (!ms) return;
+    const h = (n, f) => { try { ms.setActionHandler(n, f); } catch (e) { /* not on this phone */ } };
+    const go = () => { if (!this.on || ui.modal != null) return; this.lost = false; this.hold(false); this.play(); };
+    h('play', go);
+    h('pause', () => { if (this.on) { this.hold(true); this.pause(); } });
+    // Next = the set is over, or the rest is over.
+    h('nexttrack', () => {
+      if (!this.on || run.finished() || ui.modal != null) return;
+      if (run.paused) go();
+      act(ch => (run.phase === 'work' ? run.endSet(ch) : run.primary(ch)));
+    });
+  },
+};
+document.addEventListener('pointerdown', () => { if (bg.on && bg.lost) { bg.lost = false; bg.tried = 0; } }, { passive: true });
 requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') { if (ui.view === 'workout') wakeLock(!run.finished()); }
@@ -904,6 +990,7 @@ const A = {
   toggle: el => { S.done ^= 1 << +el.dataset.s; save(); render(); },
   resetplan: () => { S.done = 0; S.active = null; save(); render(); },
   workout: el => openWorkout(+el.dataset.s, el.dataset.r === '1'),
+  fresh: el => { if (confirm('להתחיל את האימון מההתחלה? הזמן והקליעות שנרשמו בו יתאפסו.')) openWorkout(+el.dataset.s, false); },
   logform: el => { openLogForm(+el.dataset.s); renderModal(); },
   demo: el => { ui.modal = { demo: { s: +el.dataset.s, e: +el.dataset.e } }; renderModal(); },
   close: () => { ui.modal = null; renderModal(); last = performance.now(); },
@@ -912,7 +999,23 @@ const A = {
   nodel: () => { ui.pendingDelete = -1; render(); },
   del: el => { S.log.splice(+el.dataset.v, 1); ui.pendingDelete = -1; save(); render(); },
   // workout
-  primary: () => act(ch => run.primary(ch)),
+  primary: () => {
+    // The last set of a counted exercise: once more to go on without a number.
+    const st = run.active() && !run.finished() ? run.cur() : null;
+    if (st && bySet(st) && !run.paused && run.phase === 'work' && run.set + 1 >= st.sets.length && !(run.per[run.step][run.set] >= 0) && !ui.askSkip) {
+      ui.askSkip = true; toast('לחץ כמה נכנסו, או שוב כדי להמשיך בלי לרשום');
+      const b = document.getElementById('bys'); if (b) b.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
+    act(ch => run.primary(ch));
+  },
+  count: el => {
+    const n = +el.dataset.v, t = countSet(), reps = run.cur().sets[t].reps, ends = run.phase === 'work' && t === run.set;
+    run.setMade(t, n); ui.cs = null; buzz(25); sound('swish', 0.6); toast(`נרשם: ${n} מתוך ${reps}`);
+    if (ends) { run.paused = false; coach.recorded(n, reps); act(ch => run.endSet(ch)); } else live();
+    storeWorkout();
+  },
+  countset: el => { ui.cs = +el.dataset.v; live(); },
   goto: el => { const n = +el.dataset.v; if (run.finished() || n !== run.step) { ui.slide = run.finished() ? 0 : Math.sign(n - run.step); goTo(n); } },
   made: () => { run.addMade(1); ui.undo.push('m'); sound('swish', 0.6); buzz(25); live(); coach.made(); },
   missed: () => { run.addMissed(1); ui.undo.push('x'); buzz(25); live(); },

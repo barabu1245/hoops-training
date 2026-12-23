@@ -323,6 +323,28 @@ video.demo { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 
 .sc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14.5px; font-weight: 700; margin-top: 4px; }
 .bigt { font-size: clamp(70px, 23.5vw, 124px); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -2px; white-space: nowrap; }
 .bigt.words { font-size: clamp(40px, 13vw, 70px); }
+.settip { font-size: 15.5px; line-height: 1.25; color: var(--text); opacity: .86; }
+.settip:empty, .cchips:empty { display: none; }
+.bys { margin-top: 10px; padding: 12px 14px 14px; }
+.bys .ct { font-weight: 900; font-size: 17px; line-height: 1.2; }
+.cchips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.cchips button { flex: 1; min-height: 44px; padding: 0 12px; border-radius: 22px; border: 2px solid var(--line); background: transparent; color: var(--text); font: inherit; font-weight: 700; font-size: 16px; white-space: nowrap; }
+.cchips .on { border-color: var(--accent); }
+.cnums { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 8px; margin-top: 10px; }
+.cnums .btn { min-width: 0; min-height: 50px; padding: 0; border-radius: 18px; font-size: 23px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.cnums .on { background: var(--good); border-color: var(--good); color: #06210f; }
+.byset > :nth-child(2) { display: flex; flex-direction: column; }
+.wk.byset .stage { aspect-ratio: 2.7; flex: none; }
+.byset .strip { order: 1; flex: none; margin-top: 12px; }
+.byset .how, .byset .yt { order: 2; }
+.byset .wdose { display: none; }
+.wk.many .stage { aspect-ratio: 3.4; }
+.many .cnums { grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.many .cnums .btn { min-height: 44px; border-radius: 15px; font-size: 20px; }
+.byset .wname { font-size: 20px; margin-top: 10px; }
+.again { margin-top: 8px; }
+.ex { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
+.sess.two { padding-bottom: calc(176px + var(--safe-b)); }
 .setdots { display: flex; gap: 4px; }
 .setdots i { width: 13px; height: 7px; border-radius: 99px; background: var(--track); }
 .cnting .stage { aspect-ratio: 2.25; }
@@ -374,6 +396,8 @@ video.demo { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 
   .cnting .strip { flex: none; margin-top: 0; }
   .cnting .stage { order: 1; flex: none; aspect-ratio: 16 / 10; margin-top: 12px; }
   .cnting .card { order: 2; }
+  .byset .bys { order: 0; }
+  .wk.byset .stage { aspect-ratio: 2.35; }
   .strip button { height: 48px; width: 68px; }
   .timer { min-height: 104px; }
   .wname { font-size: 20px; margin-top: 8px; }

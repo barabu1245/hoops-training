@@ -6,7 +6,10 @@
 
 const COACH_LINES = {
   // ---- opening and closing
-  hello: 'אהלן! אני המאמן שלך, ואני איתך עד סוף האימון. אתה רק מקשיב ועובד. אני אגיד לך מתי להתחיל ומתי לעצור.',
+  hi: 'שלום! קוראים לי עומר, ואני המאמן שלך היום. אתה רק מקשיב ועובד, ואני אגיד לך מתי להתחיל ומתי לעצור.',
+  why1: 'לפני שמתחילים, ההיגיון של האימון. קודם מחממים את הגוף, ואז כדרור, כדי שהידיים ירגישו את הכדור.',
+  why2: 'משם עוברים לסל: לייאפ, קליעה מקרוב, וזריקות עונשין.',
+  why3: 'ובסוף, כשהרגליים כבר עייפות, כדרור נמוך שעובד גם על הרגליים וגם על השליטה בכדור. בדיוק כמו בסוף של משחק.',
   back: 'טוב שחזרת! ממשיכים בדיוק מהמקום שבו עצרנו.',
   resume: 'ממשיכים!',
   outro: 'זהו, סיימת את האימון! אני גאה בך. תשתה מים, תסמן איך היה, ונתראה באימון הבא.',
@@ -17,15 +20,17 @@ const COACH_LINES = {
   half1: 'חצי דרך! אתה נראה מעולה.', half2: 'עברנו את החצי. לא מורידים קצב!',
   ten1: 'עשר שניות אחרונות. תן הכול!', ten2: 'עוד עשר שניות. חזק עד הסוף!',
   end1: 'ועצור! יפה מאוד. עכשיו תנוח.', end2: 'וזהו! סט חזק. נוח רגע.', end3: 'מעולה! תנשום.', end4: 'סט מצוין. מנוחה קצרה.',
+  stop1: 'עצור! יופי.', stop2: 'ועצור. מצוין.',
   done1: 'תרגיל מאחורינו. כל הכבוד!', done2: 'בום! עוד תרגיל נגמר.', done3: 'יפה! ככה עובדים.', done4: 'איזה אלוף. ממשיכים הלאה.',
   // ---- motivation
+  miss: 'החטאת? לא נורא. הזריקה הבאה שלך.', noted: 'רשמתי. בסט הבא ייכנסו יותר.',
   mot1: 'קח את הזמן. איכות לפני מהירות.', mot2: 'כל חזרה טובה נחשבת. תמשיך!', mot3: 'אתה משתפר עם כל זריקה.',
-  mot4: 'החטאת? לא נורא. הזריקה הבאה שלך.', mot5: 'תנשום, ותמשיך באותו קצב.', mot6: 'אני רואה כמה אתה עובד. ככה משתפרים!',
+  mot5: 'תנשום, ותמשיך באותו קצב.', mot6: 'אני רואה כמה אתה עובד. ככה משתפרים!',
   hot1: 'יש! ממשיך להיכנס!', hot2: 'אתה חם היום!', hot3: 'איזה יופי של זריקות!',
-  tap: 'כשסיימת את הסט, תלחץ על הכפתור הגדול למטה.',
+  tapn: 'כשסיימת את הסט, תלחץ על המסך כמה זריקות נכנסו.',
   // ---- warm-up
+  wu_line: 'תעמוד על קו הבסיס, הקו שמתחת לסל. מיד מתחילים לרוץ.',
   wu_intro: 'מתחילים בחימום. בלי חימום לא קופצים ולא זורקים. נתחיל לאט, ונגביר בהדרגה.',
-  wu_ready: 'תעמוד על הקו. מיד יוצאים.',
   wu_run: 'ריצה קלה סביב המגרש, בקצב שאפשר לדבר בו.',
   wu_knees: 'ברכיים גבוהות! רצים במקום, והברך עולה עד גובה המותן.',
   wu_heels: 'עקבים לישבן! רצים במקום, והעקב נוגע בישבן.',
@@ -41,24 +46,24 @@ const COACH_LINES = {
   // ---- 1: dribbling on the spot
   dr_intro1: 'תרגיל ראשון: כדרור במקום. ברכיים כפופות, גב ישר, והראש למעלה.',
   dr_intro2: 'לא מסתכלים על הכדור! דוחפים אותו עם האצבעות, לא עם כף היד.',
-  dr_dose0: 'שני סטים של שלושים שניות מכל סוג. קח את הכדור. מתחילים בכדרור גבוה, עד המותן.',
-  dr_dose1: 'שלושה סטים של שלושים שניות מכל סוג. קח את הכדור. מתחילים בכדרור גבוה, עד המותן.',
-  dr_dose2: 'שלושה סטים של ארבעים וחמש שניות, והעיניים למעלה כל הזמן. בכל סט תשלב גבוה, נמוך וקרוסאובר.',
-  dr_high: 'הסט הבא: שוב כדרור גבוה. עד המותן, והעיניים קדימה.',
-  dr_low: 'הסט הבא: כדרור נמוך, עד הברך. תרד עם הרגליים, לא עם הגב.',
-  dr_low2: 'עוד סט נמוך. הכדור עד הברך, מהר ובשליטה.',
-  dr_cross: 'הסט הבא: קרוסאובר. מעבירים את הכדור מיד ליד לפני הגוף, נמוך ומהיר.',
-  dr_cross2: 'עוד סט קרוסאובר. נמוך, מהיר, והראש למעלה.',
-  dr_mix: 'עוד סט כזה: גבוה, נמוך וקרוסאובר. העיניים למעלה.',
+  dr_d0: 'שני סטים מכל סוג: אחד ביד החזקה, ואחד ביד החלשה. מתחילים בכדרור גבוה, עד המותן, עם היד החזקה.',
+  dr_d1: 'שלושה סטים מכל סוג: יד חזקה, יד חלשה, ואז מחליפים באמצע. מתחילים בכדרור גבוה, עד המותן, עם היד החזקה.',
+  dr_d2: 'שלושה סטים של ארבעים וחמש שניות: יד חזקה, יד חלשה, וקרוסאובר. מתחילים גבוה עם היד החזקה, ובאמצע אני אגיד לך לרדת נמוך.',
+  dr_h2: 'אותו דבר ביד החלשה. גבוה, עד המותן.', dr_h3: 'עוד סט גבוה. באמצע מחליפים יד.',
+  dr_l1: 'עכשיו נמוך, עד הברך. שוב היד החזקה.', dr_l2: 'נמוך, ביד החלשה. עד הברך.', dr_l3: 'עוד סט נמוך. באמצע מחליפים יד.',
+  dr_c1: 'קרוסאובר, מיד ליד. קודם גבוה, ולא מסתכלים על הכדור.', dr_c2: 'עכשיו קרוסאובר נמוך. העיניים קדימה, לא על הכדור.', dr_c3: 'סט אחרון: קרוסאובר נמוך ומהיר. עיניים קדימה.',
+  dr_m2: 'עכשיו היד החלשה. מתחילים גבוה, ובאמצע יורדים.', dr_m3: 'קרוסאובר. קודם גבוה, ובאמצע נמוך. לא מסתכלים על הכדור.',
+  dr_sw: 'עכשיו מחליפים יד!', dr_dn: 'עכשיו נמוך! עד הברך.',
   dr_t1: 'ראש למעלה! תסתכל על הסל, לא על הכדור.', dr_t2: 'אצבעות, לא כף היד.', dr_t3: 'ברכיים כפופות! תישאר נמוך.',
-  dr_t4: 'הכדור ברח? לא קרה כלום. תביא אותו ותמשיך.', dr_t5: 'חזק לרצפה! אתה שולט בכדור.', dr_t6: 'גם היד החלשה צריכה לעבוד.',
+  dr_t4: 'הכדור ברח? לא קרה כלום. תביא אותו ותמשיך.', dr_t5: 'חזק לרצפה! אתה שולט בכדור.',
   // ---- 2: one-step layup
   la_intro1: 'תרגיל שני: לייאפ בצעד אחד, מכל צד. תעמוד צעד אחד מהסל, עם הכדור בשתי ידיים.',
   la_intro2: 'תכוון לפינה העליונה של הריבוע שעל הלוח.',
-  la_right: 'מתחילים מצד ימין: קופצים מרגל שמאל, וזורקים ביד ימין.',
+  la_r: 'מתחילים מצד ימין. דורכים על רגל שמאל, קופצים ממנה פעם אחת, וזורקים ביד ימין.',
+  la_l: 'עכשיו מצד שמאל, והכול הפוך. דורכים על רגל ימין, קופצים ממנה פעם אחת, וזורקים ביד שמאל.',
   la_dose0: 'שמונה זריקות מכל צד.', la_dose1: 'עשר זריקות מכל צד.', la_dose2: 'חמש עשרה זריקות מכל צד.',
-  count: 'על כל זריקה שנכנסת, תלחץ על הכפתור הירוק. כשסיימת את הסט, תלחץ על הכפתור הגדול למטה.',
-  la_left: 'עכשיו מצד שמאל, והכול הפוך: קופצים מרגל ימין, וזורקים ביד שמאל.',
+  cnt: 'לא נוגעים בטלפון באמצע. תספור בראש כמה נכנסו, וכשסיימת את הסט, תלחץ על המספר במסך.',
+  la_t4: 'קופצים מהרגל ההפוכה ליד הזורקת. ככה מגיעים גבוה יותר.',
   la_t1: 'שחרור רך. הכדור נוגע בלוח ונכנס.', la_t2: 'לפינה העליונה של הריבוע, בעדינות.', la_t3: 'צעד, קפיצה, ויד למעלה. יפה!',
   // ---- 3: form shooting
   fo_intro1: 'תרגיל שלישי: קליעה צורנית, קרוב לסל. מטר אחד מהסל, יד אחת, והמרפק מתחת לכדור.',
@@ -72,15 +77,15 @@ const COACH_LINES = {
   ft_intro2: 'הכוח מגיע מהרגליים, והמרפק מתחת לכדור.',
   ft_dose0: 'עשר זריקות.', ft_dose1: 'עשרים זריקות.', ft_dose2: 'שלושים זריקות.',
   ft_t1: 'נשימה. שני כדרורים. מבט לטבעת.', ft_t2: 'אותה שגרה, בכל פעם.', ft_t3: 'תאר לך שהמשחק שוויון, ונשארה שנייה אחת. הזריקה שלך!',
-  // ---- 5: squat and plank
-  sq_intro: 'תרגיל אחרון: כוח לרגליים ולבטן. מתחילים בסקוואט: הגב ישר, הברכיים מעל כפות הרגליים, ויורדים כאילו יושבים על כיסא.',
-  sq_jump: 'תרגיל אחרון: כוח לרגליים ולבטן. מתחילים בסקוואט קפיצה: יורדים עם גב ישר, קופצים, ונוחתים בשקט.',
-  sq_dose0: 'שני סטים של עשר חזרות.', sq_dose1: 'שלושה סטים של שתים עשרה חזרות.', sq_dose2: 'שלושה סטים של חמש עשרה חזרות.',
-  sq_safe: 'כואב? עוצרים. עייף? נחים ומסיימים.',
-  sq_next: 'תנער את הרגליים. עוד סט סקוואט.',
-  pl_first: 'עכשיו פלאנק: קו ישר מהראש עד העקב, והבטן אסופה. תתמקם על הרצפה.',
-  pl_next: 'עוד פלאנק אחד כזה. קו ישר, בטן אסופה. תתמקם.',
-  sq_t1: 'רד לאט, ותעלה חזק.', sq_t2: 'גב ישר, מבט קדימה.', pl_t1: 'תחזיק! הבטן אסופה.', pl_t2: 'לא לעצור את הנשימה. תנשום.', pl_t3: 'זה שורף? סימן שזה עובד.',
+  // ---- 5: dribbling in a low stance
+  ld_intro1: 'תרגיל אחרון: כדרור בעמידה נמוכה. גם הרגליים עובדות, וגם השליטה בכדור.',
+  ld_intro2: 'יורדים כאילו יושבים על כיסא, גב ישר, ונשארים נמוך כל הסט. כואבות הברכיים? עוצרים.',
+  ld_d0: 'ארבעה סטים של עשרים שניות.', ld_d1: 'שישה סטים של שלושים שניות.', ld_d2: 'שישה סטים של ארבעים וחמש שניות.',
+  ld_side: 'מתחילים לצדדים: שני צעדים ימינה עם יד ימין, מחליפים יד, ושני צעדים שמאלה עם יד שמאל.',
+  ld_side2: 'עוד סט לצדדים. נשארים נמוך, והרגליים לא נפגשות.',
+  ld_fr: 'עכשיו קדימה ואחורה: שלושה צעדים קדימה, שלושה אחורה, ומחליפים יד בכל פעם.',
+  ld_fr2: 'עוד סט קדימה ואחורה. נמוך כל הזמן.',
+  ld_t1: 'תישאר נמוך! כאילו אתה יושב על כיסא.', ld_t2: 'העיניים קדימה, לא על הכדור.', ld_t3: 'הרגליים שורפות? מצוין. זה בדיוק התרגיל.', ld_t4: 'כדרור נמוך וחזק, עד הברך.',
   // ---- cool-down (quiet voice)
   cd_intro: 'העבודה הקשה מאחוריך. עכשיו שחרור ומתיחות. מחזיקים כל מתיחה בלי לקפוץ ובלי כאב, ונושמים לאט.',
   cd_ham: 'מתיחת ירך אחורית. רגל ישרה לפנים, ורוכנים אליה עם גב ישר.',
@@ -93,22 +98,24 @@ const COACH_LINES = {
   cd_side: 'ועכשיו מחליפים צד.', cd_t1: 'נשימה עמוקה פנימה. ולאט החוצה.', cd_t2: 'תרפה את הכתפיים. הגוף אומר לך תודה.',
 };
 
-// One entry per step of the workout. intro: what he says before the step ([level] = another line per level). moves: by the label of a set,
+// One entry per step of the workout. half: said in the middle of a set. intro: what he says before the step ([level] = another line per level). moves: by the label of a set,
 // said when it starts. next: said in the rest before a set, by its label (the second time: the second line). tips: while working.
 const COACH_PLANS = {
   0: [
-    { intro: ['wu_intro', 'wu_ready'], moves: { 'ריצה קלה': 'wu_run', 'ריצה': 'wu_run', 'ברכיים גבוהות': 'wu_knees', 'עקבים לישבן': 'wu_heels', 'פתיחת ירכיים': 'wu_hips',
+    { intro: ['wu_intro', 'wu_line'], moves: { 'ריצה קלה': 'wu_run', 'ריצה': 'wu_run', 'ברכיים גבוהות': 'wu_knees', 'עקבים לישבן': 'wu_heels', 'פתיחת ירכיים': 'wu_hips',
       'החלקות הגנה': 'wu_slides', "לאנג'ים בהליכה": 'wu_lunge', "לאנג'ים עם סיבוב": 'wu_lunge2', '2 האצות': 'wu_sprint', '4 האצות': 'wu_sprint', 'דילוגים': 'wu_skip', 'קפיצות קלות': 'wu_hops' },
       tips: ['wu_t1', 'wu_t2', 'wu_t3', 'wu_t4', 'wu_t5'] },
-    { intro: ['dr_intro1', 'dr_intro2', ['dr_dose0', 'dr_dose1', 'dr_dose2']],
-      next: { 'גבוה': ['dr_high'], 'נמוך': ['dr_low', 'dr_low2'], 'קרוסאובר': ['dr_cross', 'dr_cross2'], '': ['dr_mix'] }, tips: ['dr_t1', 'dr_t2', 'dr_t3', 'dr_t4', 'dr_t5', 'dr_t6'] },
-    { intro: ['la_intro1', 'la_intro2', ['la_dose0', 'la_dose1', 'la_dose2'], 'count', 'la_right'], next: { 'מצד ימין': ['la_right'], 'מצד שמאל': ['la_left'] },
-      tips: ['la_t1', 'la_t2', 'la_t3', 'mot1', 'mot4'] },
-    { intro: ['fo_intro1', 'fo_intro2', ['fo_dose0', 'fo_dose0', 'fo_dose2']], tips: ['fo_t1', 'fo_t2', 'mot3', 'fo_t4', 'fo_t3', 'mot4', 'fo_t5', 'mot6'] },
-    { intro: ['ft_intro1', 'ft_intro2', ['ft_dose0', 'ft_dose1', 'ft_dose2'], 'count'], tips: ['ft_t1', 'mot4', 'ft_t2', 'ft_t3', 'mot1', 'mot3'] },
-    { intro: [['sq_intro', 'sq_intro', 'sq_jump'], ['sq_dose0', 'sq_dose1', 'sq_dose2'], 'sq_safe', 'tap'],
-      next: { 'סקוואט': ['sq_next'], 'סקוואט קפיצה': ['sq_next'], 'פלאנק': ['pl_first', 'pl_next'] },
-      tips: ['sq_t1', 'sq_t2', 'mot2', 'mot5'], tipsBy: { 'פלאנק': ['pl_t1', 'pl_t2', 'pl_t3'] } },
+    { intro: ['dr_intro1', 'dr_intro2', ['dr_d0', 'dr_d1', 'dr_d2']],
+      next: { 'גבוה · יד חלשה': ['dr_h2'], 'גבוה · מחליפים יד באמצע': ['dr_h3'], 'נמוך · יד חזקה': ['dr_l1'], 'נמוך · יד חלשה': ['dr_l2'], 'נמוך · מחליפים יד באמצע': ['dr_l3'],
+        'קרוסאובר גבוה': ['dr_c1'], 'קרוסאובר נמוך': ['dr_c2'], 'קרוסאובר נמוך ומהיר': ['dr_c3'], 'גבוה ונמוך · יד חלשה': ['dr_m2'], 'קרוסאובר גבוה ונמוך': ['dr_m3'] },
+      half: { 'גבוה · מחליפים יד באמצע': 'dr_sw', 'נמוך · מחליפים יד באמצע': 'dr_sw', 'גבוה ונמוך · יד חזקה': 'dr_dn', 'גבוה ונמוך · יד חלשה': 'dr_dn', 'קרוסאובר גבוה ונמוך': 'dr_dn' },
+      tips: ['dr_t1', 'dr_t2', 'dr_t3', 'dr_t4', 'dr_t5'] },
+    { intro: ['la_intro1', 'la_intro2', ['la_dose0', 'la_dose1', 'la_dose2'], 'cnt', 'la_r'], next: { 'מצד ימין': ['la_r'], 'מצד שמאל': ['la_l'] },
+      tips: ['la_t4', 'la_t1', 'la_t2', 'la_t3', 'mot1', 'miss'] },
+    { intro: ['fo_intro1', 'fo_intro2', ['fo_dose0', 'fo_dose0', 'fo_dose2']], tips: ['fo_t1', 'fo_t2', 'mot3', 'fo_t4', 'fo_t3', 'miss', 'fo_t5', 'mot6'] },
+    { intro: ['ft_intro1', 'ft_intro2', ['ft_dose0', 'ft_dose1', 'ft_dose2'], 'cnt'], tips: ['ft_t1', 'miss', 'ft_t2', 'ft_t3', 'mot1', 'mot3'] },
+    { intro: ['ld_intro1', 'ld_intro2', ['ld_d0', 'ld_d1', 'ld_d2'], 'ld_side'], next: { 'לצדדים': ['ld_side2'], 'קדימה ואחורה': ['ld_fr', 'ld_fr2'] },
+      tips: ['ld_t1', 'ld_t2', 'ld_t3', 'ld_t4', 'mot2', 'mot5'] },
     { calm: true, intro: ['cd_intro'], moves: { 'מתיחות ירך אחורית': 'cd_ham', 'ארבע-ראשי': 'cd_quad', 'שוקיים וכתפיים': 'cd_calf', 'מתיחות לכל הרגליים והכתפיים': 'cd_all',
       'שתייה': 'cd_water', 'מתיחות': 'cd_all', 'גליל עיסוי לשוקיים ולירכיים': 'cd_roller' },
       half: { 'מתיחות ירך אחורית': 'cd_side', 'ארבע-ראשי': 'cd_side', 'שוקיים וכתפיים': 'cd_shoulder' }, tips: ['cd_t1', 'cd_t2'] },
@@ -116,7 +123,7 @@ const COACH_PLANS = {
 };
 
 const coach = {
-  queue: [], now: null, key: '', auto: false, praise: false, returned: false, plan: [], turn: {}, bufs: new Map(),
+  queue: [], now: null, key: '', word: '', auto: false, praise: false, returned: false, plan: [], turn: {}, bufs: new Map(),
 
   has: s => !!COACH_PLANS[s],
   on() { return S.coach !== false && ui.view === 'workout' && run.active() && this.has(run.session); },
@@ -165,7 +172,7 @@ const coach = {
   fits(id, spare = 3.6) { return !(run.phaseLength > 0) || run.left > this.length(id) + spare; },
 
   // ---- following the workout
-  reset() { this.stop(); this.key = ''; this.auto = false; this.praise = false; this.plan = []; this.subtitle(''); },
+  reset() { this.stop(); this.key = ''; this.word = ''; this.auto = false; this.praise = false; this.plan = []; this.subtitle(''); },
   /** The sounds of the workout. True = the coach says it, no sound needed. */
   cue(c) {
     if (!this.on()) return false;
@@ -176,7 +183,9 @@ const coach = {
     this.say(['n' + n]);
     return true;
   },
-  /** A counted shot went in: every fifth one gets a cheer. */
+  /** The player recorded a set: a cheer (or a kind word) instead of the usual end of a set. */
+  recorded(n, reps) { this.word = n * 2 >= reps ? this.pick('hot', ['hot3', 'hot2']) : this.pick('low', ['noted', 'miss']); },
+  /** A counted shot went in (open sets): every fifth one gets a cheer. */
   made() { if (this.on() && !this.speaking() && run.made[run.step] % 5 === 0) this.say([this.pick('hot', ['hot1', 'hot2', 'hot3'])], 0.4); },
 
   enter() {
@@ -191,14 +200,15 @@ const coach = {
     if (run.paused) { this.stop(); return; }
     const s = run.curSet(), label = s.label;
     const L = l => (Array.isArray(l) ? l[run.level] : l);
-    if (was[3] === 'paused') { this.say(['resume']); this.schedule(run.phaseTime); return; }
+    if (was[3] === 'paused' && run.phase !== 'ready') { this.say(['resume']); this.schedule(run.phaseTime); return; }
+    const word = this.word; this.word = '';
     if (run.phase === 'ready') {
       const lines = p.intro.map(L);
       if (run.set > 0) { const nx = p.next && p.next[label]; this.say(['back', nx ? nx[0] : p.moves && p.moves[label]], 0.3); }
       else {
         if (this.praise) lines.unshift(this.pick('done', ['done1', 'done2', 'done3', 'done4']));
         else if (this.returned) lines.unshift('back');
-        else if (run.step === 0 && run.seconds < 5) lines.unshift('hello');
+        else if (run.step === 0 && run.seconds < 5) lines.unshift('hi', 'why1', 'why2', 'why3');
         this.say(lines, this.praise ? 0.9 : 0.4);
       }
       this.praise = this.returned = false; this.auto = true;
@@ -208,10 +218,12 @@ const coach = {
     this.auto = false;
     if (run.phase === 'prep') { this.stop(); return; }
     if (run.phase === 'rest') {
-      const lines = [this.pick('end', ['end1', 'end2', 'end3', 'end4'])], nx = p.next && p.next[label];
+      const short = run.phaseLength <= 12;
+      const lines = [word || (short ? this.pick('stop', ['stop1', 'stop2']) : this.pick('end', ['end1', 'end2', 'end3', 'end4']))], nx = p.next && p.next[label];
       const before = run.cur().sets.slice(0, run.set).filter(x => x.label === label).length;
       if (nx) lines.push(nx[Math.min(nx.length - 1, label === st.sets[0].label ? 0 : before)]);
-      this.say(lines, 0.5);
+      if (lines.length > 1 && lines.reduce((a, id) => a + this.length(id) + 0.25, 0.5) > run.left - 3.1) lines.shift();	// a short rest: only what comes next
+      this.say(lines, 0.4);
       return;
     }
     // work
@@ -228,12 +240,14 @@ const coach = {
       for (const f of [0.25, 0.75]) plan.push([len * f, tip()]);
     } else if (len > 0) {
       if (len >= 30) plan.push([len - 11, () => this.pick('ten', ['ten1', 'ten2'])]);
-      if (len >= 60) plan.push([len / 2, () => this.pick('half', ['half1', 'half2'])]);
+      const h = p.half && p.half[s.label];	// 'change hands' must be said, even a little late
+      if (h) plan.push([len / 2, () => h, true]);
+      else if (len >= 60) plan.push([len / 2, () => this.pick('half', ['half1', 'half2'])]);
       const gap = len >= 200 ? 27 : len >= 60 ? 21 : 13;
-      for (let t = len >= 60 ? 20 : len >= 30 ? 9 : 6; t < len - (len >= 30 ? 16 : 10); t += gap) if (len < 60 || Math.abs(t - len / 2) > 7) plan.push([t, tip()]);
+      for (let t = len >= 60 ? 20 : len >= 30 ? 9 : 6; t < len - (len >= 30 ? 16 : 10); t += gap) if ((len < 60 && !h) || Math.abs(t - len / 2) > (h ? 4 : 7)) plan.push([t, tip()]);
     } else {
       for (let i = 0; i < 8; i++) plan.push([16 + i * 26, tip()]);	// a set without a clock: he goes quiet in the end, the player decides when it is over
-      plan.push([70, () => 'tap']);
+      plan.push([45, () => 'tapn']);
     }
     this.plan = plan.filter(x => x[0] > from + 3).sort((a, b) => a[0] - b[0]);
   },
@@ -245,6 +259,7 @@ const coach = {
     const key = [run.step, run.set, run.phase, run.paused ? 'paused' : ''].join('|');
     if (key !== this.key) { this.enter(); this.key = key; }
     else if (this.plan.length && run.phase === 'work' && !run.paused && run.phaseTime >= this.plan[0][0]) {
+      if (this.plan[0][2] && this.speaking() && !quiet) { this.show(); return; }
       const line = this.plan.shift()[1];
       if (!quiet && !this.speaking()) { const id = line(); if (this.fits(id)) this.say([id]); }
     } else if (this.auto && run.phase === 'ready' && !this.speaking()) {
