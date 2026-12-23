@@ -48,6 +48,8 @@ const ICONS = {
   note: '<path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.8V17H5a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 5 4.5z"/><path d="M8 9h8M8 12.6h5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   home: '<path d="M4 11l8-7 8 7v8.5a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19.5z"/>',
+  voice: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>',
+  mute: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
   play: '<path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/>',
 };
 // Photos of the academy's player. One action photo per session: img/w01.webp … w12.webp (full), w01c.webp … (close crop for cards).
@@ -59,7 +61,7 @@ const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[
 
 // ---------------------------------------------------------------- saved data
 const KEY = 'hoops-training-v1';
-const DEFAULTS = { profile: { name: '', age: '', height: '', weight: '', role: -1 }, level: 0, days: 0, weeks: 4, done: 0, log: [], active: null, sun: false, seen: false };
+const DEFAULTS = { profile: { name: '', age: '', height: '', weight: '', role: -1 }, level: 0, days: 0, weeks: 4, done: 0, log: [], active: null, sun: false, seen: false, coach: true };
 let S = load();
 function load() {
   try {
@@ -115,7 +117,7 @@ function addWorkout(entry) {
 let actx = null;
 const buffers = {};
 function unlockAudio() {
-  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+  if (actx) { if (actx.state !== 'running') actx.resume().catch(() => {}); return; }	// iPhone: 'interrupted' after a phone call
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   actx = new AC();
@@ -249,6 +251,7 @@ function toast(text, bad) {
   t.textContent = text; t.style.borderColor = bad ? COL.bad : COL.good; t.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3200);
 }
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const sunBtn = () => `<button class="ib" data-act="sun" aria-label="${S.sun ? 'מצב כהה' : 'מצב שמש – קריא באור חזק'}">${ic(S.sun ? 'moon' : 'sun')}</button>`;
 
 // ---------------------------------------------------------------- welcome (first visit only)
@@ -335,7 +338,8 @@ function viewSession(i) {
       <h1>${nf(s.title)}</h1><div class="muted">${nf(s.goal)}</div>
       <div class="facts"><div><b>${nf(lv.minutes)}</b><span>דקות</span></div><div><b>${nf(s.exercises.length)}</b><span>תרגילים</span></div><button data-act="plansheet"><b>${esc(lv.name)}</b><span>רמה · שנה</span></button></div>
       <div class="sec"><h2>התרגילים</h2><span class="muted small b">לחיצה פותחת הדגמה</span></div>
-      <div class="note1">${nf(`לפני: ${lv.warmUp}`)}</div>${list}<div class="note1">${nf(`בסוף: ${lv.coolDown}`)}</div>
+      ${coach.has(i) ? `<div class="card cch"><span class="cico">${ic('voice')}</span><div class="grow"><div class="b">מאמן קולי</div><div class="muted small">מסביר כל תרגיל, אומר מתי להתחיל ומתי לעצור, ונותן כוח באמצע</div>${IOS ? '<div class="muted small mt6">באייפון: מבטלים את המצב השקט ומגבירים את הווליום.</div>' : ''}</div>
+        <button class="switch ${S.coach !== false ? 'on' : ''}" data-act="coach" role="switch" aria-checked="${S.coach !== false}" aria-label="מאמן קולי"><i></i></button></div>` : ''}<div class="note1">${nf(`לפני: ${lv.warmUp}`)}</div>${list}<div class="note1">${nf(`בסוף: ${lv.coolDown}`)}</div>
       ${d ? `<button class="btn ghost block mt14" data-act="toggle" data-s="${i}">בטל סימון "בוצע"</button>` : `<button class="btn ghost block mt14" data-act="logform" data-s="${i}">כבר עשיתי אותו – רשום ביומן</button>`}</div>
     <div class="fixcta">${cta('workout', resume ? 'המשך את האימון' : 'התחל אימון', `data-s="${i}" data-r="${resume ? 1 : 0}"`)}</div></div>`;
 }
@@ -645,9 +649,9 @@ function viewWorkout() {
   let h = `<div class="wrap wk ${st.count ? 'cnting' : ''}"><div class="wtop"><div class="wbar">
       <button class="ib" data-act="leave" aria-label="יציאה מהאימון">${ic('x')}</button>
       <div class="grow"><div class="ttl">${nf(st.exercise >= 0 ? `תרגיל ${st.exercise + 1} מתוך ${numEx}` : st.type === 'warmup' ? 'חימום' : 'שחרור')}</div><div class="muted small b" id="wtime"></div></div>
-      ${sunBtn()}</div></div>
+      ${coach.has(run.session) ? `<button class="ib ${S.coach !== false ? 'von' : ''}" data-act="coach" aria-pressed="${S.coach !== false}" aria-label="המאמן הקולי">${ic(S.coach !== false ? 'voice' : 'mute')}</button>` : ''}${sunBtn()}</div></div>
     <div class="${anim}">
-    <div class="stage">${x && x.scene ? `<video src="${media(x.scene)}.mp4" poster="${media(x.scene)}.jpg" autoplay loop muted playsinline></video>` : `<img src="${stepPhoto(st.type === 'warmup')}" alt="">`}</div>
+    <div class="stage">${x && x.scene ? `<video src="${media(x.scene)}.mp4" poster="${media(x.scene)}.jpg" autoplay loop muted playsinline></video>` : `<img src="${stepPhoto(st.type === 'warmup')}" alt="">`}${coach.has(run.session) ? `<div class="say" id="coachsay" aria-hidden="true"><i class="eq"><b></b><b></b><b></b></i><span></span></div>` : ''}</div>
     <div class="strip" id="strip">${strip}</div>
     <div class="wname ${st.name.length > 34 ? 'long' : ''}">${nf(st.name)}</div><div class="wdose">${nf(st.dose)}</div>`;
   // Timer card: takes the colour of the phase, tapping it starts / pauses.
@@ -818,6 +822,7 @@ function viewLogForm() {
 // ---------------------------------------------------------------- workout flow
 function storeWorkout() { if (run.active()) { S.active = run.store(); save(); } }
 function cue(c) {
+  if (c && coach.cue(c)) { if (c === 'start') buzz(120); return; }
   switch (c) {
     case 'tick': sound('click', 0.9, 1.5); break;
     case 'start': sound('whistle', 0.9); buzz(120); break;
@@ -834,10 +839,10 @@ function act(fn) {
 function openWorkout(session, resume) {
   if (resume && S.active && S.active.session === session) run.resume(S.active);
   else { run.start(session, S.level); storeWorkout(); }
-  ui.view = 'workout'; ui.modal = null; last = performance.now();
+  coach.reset(); coach.returned = !!resume; ui.view = 'workout'; ui.modal = null; last = performance.now();
   render(); window.scrollTo(0, 0);
 }
-function goTo(step) { settleCount(); run.goTo(step); storeWorkout(); render(); window.scrollTo(0, 0); }
+function goTo(step) { settleCount(); coach.reset(); run.goTo(step); storeWorkout(); render(); window.scrollTo(0, 0); }
 /** Leaving a step where only makes were counted and no set was marked done: count its attempts too, so the summary and the log get them. */
 function settleCount() {
   if (!run.active() || run.finished()) return;
@@ -864,6 +869,7 @@ function frame(now) {
     while (rest > 0) { const dt = Math.min(rest, 0.25); rest -= dt; act(ch => run.tick(dt, ch)); }
     if (now > storeAt) { storeAt = now + 3000; S.active = run.store(); save(); }
   }
+  coach.tick(dtAll > 2);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -884,6 +890,7 @@ async function wakeLock(on) {
 const A = {
   tab: el => { ui.tab = +el.dataset.v; ui.pendingDelete = -1; render(); window.scrollTo(0, 0); },
   sun: () => { S.sun = !S.sun; save(); applyTheme(); render(); },
+  coach: () => { S.coach = S.coach === false; save(); coach.reset(); render(); toast(S.coach ? 'המאמן הקולי פועל' : 'המאמן הקולי כבוי'); },
   plansheet: () => { ui.modal = 'plan'; renderModal(); },
   welcome: () => { S.seen = true; save(); ui.view = 'hub'; render(); window.scrollTo(0, 0); },
   open: el => { ui.session = +el.dataset.s; ui.from = window.scrollY; ui.view = 'session'; render(); window.scrollTo(0, 0); },
@@ -907,13 +914,13 @@ const A = {
   // workout
   primary: () => act(ch => run.primary(ch)),
   goto: el => { const n = +el.dataset.v; if (run.finished() || n !== run.step) { ui.slide = run.finished() ? 0 : Math.sign(n - run.step); goTo(n); } },
-  made: () => { run.addMade(1); ui.undo.push('m'); sound('swish', 0.6); buzz(25); live(); },
+  made: () => { run.addMade(1); ui.undo.push('m'); sound('swish', 0.6); buzz(25); live(); coach.made(); },
   missed: () => { run.addMissed(1); ui.undo.push('x'); buzz(25); live(); },
   undo: () => { const u = ui.undo.pop() || (run.made[run.step] > 0 ? 'm' : 'x'); if (u === 'm') run.addMade(-1); else run.addMissed(-1); live(); },
   leave: () => { ui.modal = 'leave'; storeWorkout(); renderModal(); },
   leavesave: () => { ui.modal = null; storeWorkout(); ui.view = 'hub'; render(); window.scrollTo(0, 0); },
   enough: () => { ui.modal = null; goTo(run.steps.length); },
-  restart: () => { ui.modal = null; run.start(run.session, run.level); storeWorkout(); render(); window.scrollTo(0, 0); },
+  restart: () => { ui.modal = null; coach.reset(); run.start(run.session, run.level); storeWorkout(); render(); window.scrollTo(0, 0); },
   hub: () => { ui.view = 'hub'; render(); window.scrollTo(0, 0); },
   tolog: () => { workoutToLog(); renderModal(); },
   quicklog: el => { workoutToLog(); ui.draft.effort = +el.dataset.v; ui.modal = null; A.savelog(); },
@@ -1077,6 +1084,10 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     caches.open('hoops-media-v1').then(async c => {
       for (const k of Object.keys(C.scenes)) for (const ext of ['.jpg', '.mp4']) {
         const u = new URL(`media/${k}${ext}`, location.href).href;
+        if (!(await c.match(u))) { try { await c.add(u); } catch (e) { return; } }
+      }
+      for (const id of Object.keys(window.COACH_VOICE || {})) {
+        const u = new URL(`voice/v1/${id}.m4a`, location.href).href;
         if (!(await c.match(u))) { try { await c.add(u); } catch (e) { return; } }
       }
     });

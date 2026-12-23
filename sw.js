@@ -1,9 +1,9 @@
 // Offline support: the app files are cached on install, the demo videos when first played (and in the background).
 // Bump VERSION whenever app files change.
-const VERSION = 'v8';
+const VERSION = 'v9';
 const SHELL = 'hoops-shell-' + VERSION;
 const MEDIA = 'hoops-media-v1';
-const FILES = ['./', 'index.html', 'app.css', 'app.js', 'content.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-180.png',
+const FILES = ['./', 'index.html', 'app.css', 'app.js', 'coach.js', 'voice/v1/voice.js', 'content.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-180.png',
   'sounds/whistle.m4a', 'sounds/swish.m4a', 'sounds/buzzer.m4a', 'sounds/cheer.m4a', 'sounds/success.m4a', 'sounds/click.m4a',
   ...['he', 'la'].flatMap(s => [500, 700, 900].map(w => `fonts/heebo-${s}-${w}.woff2`)),
   'img/a14-full.webp', 'img/a14-face.webp',
@@ -45,7 +45,7 @@ async function mediaResponse(req) {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  if (/\/media\//.test(req.url)) { e.respondWith(mediaResponse(req)); return; }
+  if (/\/media\/|\/voice\/.*\.m4a/.test(req.url)) { e.respondWith(mediaResponse(req)); return; }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(SHELL).then(c => c.put(req, copy)); }
     return res;
