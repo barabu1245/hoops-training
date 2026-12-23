@@ -250,7 +250,6 @@ const coach = {
     } else if (this.auto && run.phase === 'ready' && !this.speaking()) {
       this.auto = false;
       act(ch => run.primary(ch));
-      if (run.phase === 'prep') run.left = run.phaseLength = 8;	// a little time to get in place
     }
     this.show();
   },
