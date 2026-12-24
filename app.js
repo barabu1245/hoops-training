@@ -47,6 +47,8 @@ const ICONS = {
   camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.5-2.5h5L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.4"/>',
   note: '<path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.8V17H5a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 5 4.5z"/><path d="M8 9h8M8 12.6h5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
+  bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21h4"/>',
   home: '<path d="M4 11l8-7 8 7v8.5a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19.5z"/>',
   voice: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>',
   mute: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
@@ -61,7 +63,7 @@ const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[
 
 // ---------------------------------------------------------------- saved data
 const KEY = 'hoops-training-v1';
-const DEFAULTS = { profile: { name: '', age: '', height: '', weight: '', role: -1 }, level: 0, days: 0, weeks: 4, done: 0, log: [], active: null, sun: false, seen: false, coach: true };
+const DEFAULTS = { profile: { name: '', age: '', height: '', weight: '', role: -1 }, level: 0, days: 0, weeks: 4, done: 0, log: [], active: null, sun: false, seen: false, coach: true, notify: { on: false, at: '17:00', sent: '' } };
 let S = load();
 function load() {
   try {
@@ -105,12 +107,18 @@ function daysToNext() {
 function whenText(n) { return n <= 0 ? 'היום' : n === 1 ? 'מחר' : 'ב' + DAY[addDays(today0(), n).getDay()]; }
 const weekStart = () => addDays(today0(), -today0().getDay());
 function workoutsThisWeek() { const ws = weekStart(); return S.log.filter(l => new Date(l.date) >= ws).length; }
+/** Saves a workout, with its points. Returns what the window with the points shows. */
 function addWorkout(entry) {
+  const before = totalXp(), parts = xpParts(entry, S.log);
+  entry.xp = sumXp(parts);
   S.log.push(entry);
   S.log.sort((a, b) => new Date(a.date) - new Date(b.date));
   if (entry.session >= 0 && entry.session < 31) S.done |= 1 << entry.session;
   save();
-  sound('success', 0.6);
+  const up = rankAt(before + entry.xp).i > rankAt(before).i;
+  sound(up ? 'cheer' : 'success', up ? 1 : 0.6);
+  remindSync();
+  return { parts, xp: entry.xp, before };
 }
 
 // ---------------------------------------------------------------- sounds (the game's own synthesized effects)
@@ -255,7 +263,7 @@ function renderModal() {
   placeFab();
   if (!ui.modal) { if (m) m.remove(); return; }
   if (!m) { m = document.createElement('div'); m.id = 'modal'; m.className = 'modal'; document.body.appendChild(m); }
-  const html = ui.modal === 'log' ? viewLogForm() : ui.modal === 'leave' ? viewLeave() : ui.modal === 'plan' ? viewPlanSheet() : ui.modal === 'crop' ? viewCrop() : ui.modal === 'note' ? viewNote() : ui.modal.demo ? viewDemo(ui.modal.demo) : '';
+  const html = ui.modal === 'log' ? viewLogForm() : ui.modal === 'leave' ? viewLeave() : ui.modal === 'plan' ? viewPlanSheet() : ui.modal === 'crop' ? viewCrop() : ui.modal === 'note' ? viewNote() : ui.modal === 'reward' ? viewReward() : ui.modal.demo ? viewDemo(ui.modal.demo) : '';
   m.innerHTML = `<div class="sheet">${html}</div>`;
 }
 function toast(text, bad) {
@@ -315,6 +323,7 @@ function viewPlanTab() {
     h += `<div class="today"><img class="pl3" src="${card(11)}" alt=""><div class="tx"><div class="name">סיימת את כל ${nf(NS)} האימונים!</div>
       <div class="meta">אפשר להתחיל סבב חדש, כדאי ברמה אחת מעל.</div><button class="btn primary go" data-act="resetplan">סבב חדש</button></div></div>`;
   }
+  h += xpCard();
   const stat = (icn, l, v) => `<div class="st"><i>${ic(icn)}</i><div><span>${l}</span><b>${nf(v)}</b></div></div>`;
   h += `<div class="card weekc"><div class="ct"><b>השבוע שלי</b><button class="lnk" data-act="tab" data-v="2">עוד</button></div><div class="wkrow">
       ${ring(week / pw, `${Math.min(100, Math.round((100 * week) / pw))}%`, 'מהיעד')}
@@ -387,6 +396,7 @@ function logRow(i) {
   const l = S.log[i], dt = new Date(l.date);
   let st = `${l.minutes} דק' · מאמץ ${l.effort}/10`;
   if (l.ftTaken > 0) st += ` · עונשין ${l.ftMade}/${l.ftTaken} (${pct(l.ftMade, l.ftTaken)}%)`;
+  st += ` · ${entryXp(l)} נקודות`;
   if (l.shotsTaken > 0) st += ` · זריקות ${l.shotsMade}/${l.shotsTaken} (${pct(l.shotsMade, l.shotsTaken)}%)`;
   const del = ui.pendingDelete === i
     ? `<div class="delq"><button class="btn badb" data-act="del" data-v="${i}">מחק</button><button class="btn" data-act="nodel">השאר</button></div>`
@@ -437,7 +447,7 @@ function viewProgressTab() {
   }
   const week = workoutsThisWeek();
   const tile = (v, l, s, c) => `<div class="tile"><div class="v" style="color:${c}">${nf(v)}</div><div class="l">${l}</div><div class="s">${nf(s)}</div></div>`;
-  let h = `<div class="tiles">${tile(`${week}/${pw}`, 'השבוע', 'אימונים מתוך היעד', week >= pw ? COL.good : COL.white)}${tile(ftV, 'עונשין – אחרון', ftS, ftC)}
+  let h = xpCard(true) + `<div class="tiles">${tile(`${week}/${pw}`, 'השבוע', 'אימונים מתוך היעד', week >= pw ? COL.good : COL.white)}${tile(ftV, 'עונשין – אחרון', ftS, ftC)}
     ${tile(String(streak), 'שבועות ברצף', 'עם אימון אחד לפחות', COL.gold)}${tile(String(Math.round(minutes / 6) / 10), 'שעות אימון', `ב-${nWorkouts(log.length)}`, COL.info)}</div>`;
   if (!log.length) h += `<div class="empty muted b" style="font-size:19px">הגרפים יופיעו אחרי האימון הראשון ביומן.</div>`;
   else {
@@ -450,7 +460,7 @@ function viewProgressTab() {
       ? `<div class="muted small">10 האימונים האחרונים שבהם ספרת עונשין</div>${chart(fv, 100, COL.accent)}`
       : `<div class="muted small">ספור עונשין באימון המודרך כדי לראות את הגרף</div>`) + '</div>';
   }
-  h += `<div class="card"><h3 style="color:${COL.info}">עקרונות שעובדים</h3><ul class="dots">${C.principles.map(p => `<li>${nf(p)}</li>`).join('')}</ul></div>`;
+  h += xpHow() + `<div class="card"><h3 style="color:${COL.info}">עקרונות שעובדים</h3><ul class="dots">${C.principles.map(p => `<li>${nf(p)}</li>`).join('')}</ul></div>`;
   return h;
 }
 /** Columns, oldest on the right like the reading direction (and like the game). */
@@ -466,10 +476,11 @@ function viewMeTab() {
   const p = S.profile;
   const inp = (k, label, type, ph, attrs = '') => `<div class="field"><label for="p-${k}">${label}</label><input id="p-${k}" type="${type}" value="${esc(p[k])}" placeholder="${ph}" ${attrs}></div>`;
   return `<div class="today prof"><img class="pl3${myPhoto ? ' mine' : ''}" src="${myPhoto || card(10)}" alt=""><div class="tx"><div class="name">${esc(p.name.trim() || 'השחקן שלי')}</div>
-      <div class="meta">${p.role >= 0 ? ROLES[p.role] : 'עוד לא נבחרה עמדה'}</div><div class="meta">${nf(`${nWorkouts(S.log.length)} · רמה: ${level(S.level).name}`)}</div>
+      <div class="meta">${p.role >= 0 ? ROLES[p.role] : 'עוד לא נבחרה עמדה'}</div><div class="meta">${nf(`${nWorkouts(S.log.length)} · רמה: ${level(S.level).name}`)}</div><div class="meta gold b">${rankAt(totalXp()).name} · ${xpText(totalXp())}</div>
       <div class="phb"><button class="btn" data-act="pickphoto">${ic('camera')}${myPhoto ? 'החלפה' : 'התמונה שלי'}</button>${myPhoto ? `<button class="btn" data-act="delphoto" aria-label="הסרת התמונה שלי">${ic('trash')}</button>` : ''}</div></div></div>
     <div class="card"><div class="row-sp"><div><div class="b">מצב שמש</div><div class="muted small">רקע בהיר וטקסט כהה – קריא יותר באור שמש חזק</div></div>
       <button class="switch ${S.sun ? 'on' : ''}" data-act="sun" role="switch" aria-checked="${!!S.sun}" aria-label="מצב שמש"><i></i></button></div></div>
+    ${remindCard()}
     <div class="card"><h3 style="margin:0">הפרטים שלי</h3><div class="muted small">נשמר לבד, רק בפלאפון הזה.</div>
       ${inp('name', 'שם', 'text', 'איך קוראים לך?', 'maxlength="30" autocomplete="given-name" enterkeyhint="done"')}
       <div class="grid2">${inp('age', 'גיל', 'number', '', 'inputmode="numeric" min="5" max="99"')}${inp('height', 'גובה (ס"מ)', 'number', '', 'inputmode="numeric" min="90" max="240"')}</div>
@@ -533,7 +544,7 @@ function noteContext() {
   const m = ui.modal;
   let screen = ui.view === 'welcome' ? 'מסך פתיחה' : ui.view === 'session' ? sessionTitle(ui.session)
     : ui.view === 'workout' ? `${sessionTitle(run.session)} · ${run.finished() ? 'סיכום' : run.steps[run.step]?.name || 'אימון'}` : TABS[ui.tab][0];
-  if (m) screen += ' · חלון: ' + (m === 'log' ? 'רישום ביומן' : m === 'plan' ? 'רמה וימים' : m === 'crop' ? 'תמונת פרופיל' : m === 'leave' ? 'יציאה מאימון' : 'הדגמה');
+  if (m) screen += ' · חלון: ' + (m === 'log' ? 'רישום ביומן' : m === 'plan' ? 'רמה וימים' : m === 'crop' ? 'תמונת פרופיל' : m === 'leave' ? 'יציאה מאימון' : m === 'reward' ? 'נקודות' : 'הדגמה');
   const b = fab.getBoundingClientRect();
   const under = document.elementsFromPoint(b.left + b.width / 2, b.top + b.height / 2).find(x => !fab.contains(x) && x.closest('#app, .sheet'));
   let el = under;
@@ -660,7 +671,7 @@ function viewWorkout() {
   ui.slide = 0;
   let h = `<div class="wrap wk ${st.count ? 'cnting' : ''} ${bySet(st) ? 'byset' : ''} ${bySet(st) && st.sets.some(s => s.reps > 15) ? 'many' : ''}"><div class="wtop"><div class="wbar">
       <button class="ib" data-act="leave" aria-label="יציאה מהאימון">${ic('x')}</button>
-      <div class="grow"><div class="ttl">${nf(st.exercise >= 0 ? `תרגיל ${st.exercise + 1} מתוך ${numEx}` : st.type === 'warmup' ? 'חימום' : 'שחרור')}</div><div class="muted small b" id="wtime"></div></div>
+      <div class="grow"><div class="ttl">${nf(st.exercise >= 0 ? `תרגיל ${st.exercise + 1} מתוך ${numEx}` : st.type === 'warmup' ? 'חימום' : 'שחרור')}</div><div class="muted small b wsub"><span id="wtime"></span><span id="wxp"></span></div></div>
       ${coach.has(run.session) ? `<button class="ib ${S.coach !== false ? 'von' : ''}" data-act="coach" aria-pressed="${S.coach !== false}" aria-label="המאמן הקולי">${ic(S.coach !== false ? 'voice' : 'mute')}</button>` : ''}${sunBtn()}</div></div>
     <div class="${anim}">
     <div class="stage">${x && x.scene ? `<video src="${media(x.scene)}.mp4" poster="${media(x.scene)}.jpg" autoplay loop muted playsinline></video>` : `<img src="${stepPhoto(st.type === 'warmup')}" alt="">`}${coach.has(run.session) ? `<div class="say" id="coachsay" aria-hidden="true"><i class="eq"><b></b><b></b><b></b></i><span></span></div>` : ''}</div>
@@ -716,7 +727,8 @@ function live() {
   if (ui.view !== 'workout' || !run.active() || run.finished()) return;
   const st = run.cur(), s = run.curSet(), col = phaseColor();
   const set = (id, v, c) => { const el = document.getElementById(id); if (el) { if (el._v !== v) { el.innerHTML = v; el._v = v; } if (c) el.style.color = c; } };
-  set('wtime', nf(`זמן כולל ${clock(run.seconds)}`));
+  set('wtime', nf(`זמן ${clock(run.seconds)}`));
+  set('wxp', xpText(runXp())); xpWatch();
   let phase = '';
   if (run.paused) phase = 'עצרת';
   else phase = { ready: 'מוכן?', prep: 'תתכונן...', work: st.type !== 'exercise' ? 'עכשיו' : 'עבודה!', rest: 'מנוחה' }[run.phase] || '';
@@ -788,6 +800,7 @@ function viewSummary() {
   let numEx = 0, doneEx = 0;
   run.steps.forEach((s, i) => { if (s.exercise >= 0) { numEx++; doneEx += run.done[i]; } });
   const all = doneEx >= numEx;
+  const parts = xpParts(entryOf(workoutDraft()), S.log);
   const rate = (a, b) => (b > 0 ? `${a}/${b}` : '–');
   const tile = (v, l, c) => `<div class="tile center"><div class="v" style="color:${c}">${nf(v)}</div><div class="l">${l}</div></div>`;
   const list = run.steps.map((s, i) => {
@@ -803,7 +816,8 @@ function viewSummary() {
     <div class="meta">${all ? 'עכשיו לשתות מים.' : 'כל אימון נחשב, גם חלקי.'}</div></div></div>
     <div class="tiles">${tile(String(run.minutes()), 'דקות', COL.white)}${tile(`${doneEx}/${numEx}`, 'תרגילים', all ? COL.good : COL.white)}
       ${tile(rate(ftM, ftT), 'עונשין', COL.gold)}${tile(rate(m, t), 'זריקות מהשדה', COL.accent)}</div>
-    <div class="card hi"><h3 style="margin:0">איך היה?</h3><div class="muted small">לחיצה אחת שומרת את האימון ביומן, עם הזמן והקליעות.</div>
+    <div class="card"><div class="xpr"><b>האימון הזה שווה</b>${xpText(sumXp(parts), true)}</div>${xpRows(parts)}</div>
+    <div class="card hi"><h3 style="margin:0">איך היה?</h3><div class="muted small">לחיצה אחת שומרת את האימון ביומן ומוסיפה את הנקודות.</div>
       <div class="grid2 mt10">${EFFORTS.map(([w, v]) => `<button class="btn tall" data-act="quicklog" data-v="${v}">${w}<small>${nf(`מאמץ ${v}/10`)}</small></button>`).join('')}</div>
       <button class="btn ghost block mt10" data-act="tolog">לשנות פרטים לפני השמירה</button></div>
     <div class="card">${list}</div>
@@ -821,9 +835,14 @@ function viewLeave() {
 }
 
 // ---------------------------------------------------------------- log form
-function openLogForm(session) {
-  ui.draft = { session, daysAgo: 0, minutes: level(S.level).minutes, effort: 6, level: S.level, ftMade: 0, ftTaken: 0, shotsMade: 0, shotsTaken: 0, note: '' };
-  ui.modal = 'log';
+const newDraft = session => ({ session, daysAgo: 0, minutes: level(S.level).minutes, effort: 6, level: S.level, ftMade: 0, ftTaken: 0, shotsMade: 0, shotsTaken: 0, note: '' });
+function openLogForm(session) { ui.draft = newDraft(session); ui.modal = 'log'; }
+/** The log entry of a filled form. The exercises count only for the workout that was really played. */
+function entryOf(d) {
+  const e = { date: addDays(new Date(), -d.daysAgo).toISOString(), session: d.session, level: d.level, minutes: d.minutes, effort: d.effort,
+    ftMade: Math.min(d.ftMade, d.ftTaken), ftTaken: d.ftTaken, shotsMade: Math.min(d.shotsMade, d.shotsTaken), shotsTaken: d.shotsTaken, note: d.note.trim() };
+  if (d.played && d.played.session === d.session) { e.ex = d.played.ex; e.all = d.played.all; if (d.played.extra > 0) e.extra = d.played.extra; }
+  return e;
 }
 function viewLogForm() {
   const d = ui.draft, when = addDays(new Date(), -d.daysAgo);
@@ -869,7 +888,7 @@ function act(fn) {
 function openWorkout(session, resume) {
   if (resume && S.active && S.active.session === session) run.resume(S.active);
   else { run.start(session, S.level); storeWorkout(); }
-  coach.reset(); coach.returned = !!resume; ui.view = 'workout'; ui.modal = null; last = performance.now();
+  coach.reset(); coach.returned = !!resume; ui.view = 'workout'; ui.modal = null; ui.xpSeen = undefined; last = performance.now();
   render(); window.scrollTo(0, 0);
 }
 function goTo(step) { settleCount(); coach.reset(); run.goTo(step); storeWorkout(); render(); window.scrollTo(0, 0); }
@@ -881,13 +900,16 @@ function settleCount() {
   if (run.phase === 'work' || run.made[i] > run.planned[i]) run.planned[i] += st.sets[run.set].reps;
   run.planned[i] = Math.max(run.planned[i], run.made[i]);
 }
-function workoutToLog() {
-  openLogForm(run.session);
-  const d = ui.draft;
+function workoutDraft() {
+  const d = newDraft(run.session);
   d.level = run.level; d.minutes = run.minutes();
   [d.ftMade, d.ftTaken] = run.totals(true);
   [d.shotsMade, d.shotsTaken] = run.totals(false);
+  // extra: baskets that were counted without attempts, so they are not in the percentages.
+  d.played = { session: run.session, ex: runExercises(), all: runExercises() === run.steps.filter(s => s.exercise >= 0).length, extra: runBaskets() - d.ftMade - d.shotsMade };
+  return d;
 }
+function workoutToLog() { ui.draft = workoutDraft(); ui.modal = 'log'; }
 
 // Real time: a locked phone throttles timers, so the elapsed time is applied in small steps when the page wakes up.
 let last = performance.now(), storeAt = 0;
@@ -986,7 +1008,7 @@ const A = {
   month: el => { ui.month += +el.dataset.v; render(); },
   day2: el => { ui.day = +el.dataset.v; const d = new Date(ui.day), t = today0(); ui.month = (d.getFullYear() - t.getFullYear()) * 12 + d.getMonth() - t.getMonth(); ui.pendingDelete = -1; render(); },
   level: el => { S.level = +el.dataset.v; save(); render(); },
-  day: el => { const n = trainDays() ^ (1 << +el.dataset.v); if (n) { S.days = n; save(); render(); } },
+  day: el => { const n = trainDays() ^ (1 << +el.dataset.v); if (n) { S.days = n; save(); remindSync(); render(); } },
   toggle: el => { S.done ^= 1 << +el.dataset.s; save(); render(); },
   resetplan: () => { S.done = 0; S.active = null; save(); render(); },
   workout: el => openWorkout(+el.dataset.s, el.dataset.r === '1'),
@@ -997,7 +1019,7 @@ const A = {
   profile: () => { ui.tab = 3; render(); },
   askdel: el => { ui.pendingDelete = +el.dataset.v; render(); },
   nodel: () => { ui.pendingDelete = -1; render(); },
-  del: el => { S.log.splice(+el.dataset.v, 1); ui.pendingDelete = -1; save(); render(); },
+  del: el => { S.log.splice(+el.dataset.v, 1); ui.pendingDelete = -1; save(); remindSync(); render(); },
   // workout
   primary: () => {
     // The last set of a counted exercise: once more to go on without a number.
@@ -1023,7 +1045,7 @@ const A = {
   leave: () => { ui.modal = 'leave'; storeWorkout(); renderModal(); },
   leavesave: () => { ui.modal = null; storeWorkout(); ui.view = 'hub'; render(); window.scrollTo(0, 0); },
   enough: () => { ui.modal = null; goTo(run.steps.length); },
-  restart: () => { ui.modal = null; coach.reset(); run.start(run.session, run.level); storeWorkout(); render(); window.scrollTo(0, 0); },
+  restart: () => { ui.modal = null; ui.xpSeen = undefined; coach.reset(); run.start(run.session, run.level); storeWorkout(); render(); window.scrollTo(0, 0); },
   hub: () => { ui.view = 'hub'; render(); window.scrollTo(0, 0); },
   tolog: () => { workoutToLog(); renderModal(); },
   quicklog: el => { workoutToLog(); ui.draft.effort = +el.dataset.v; ui.modal = null; A.savelog(); },
@@ -1036,14 +1058,12 @@ const A = {
   minp: () => { ui.draft.minutes = Math.min(240, ui.draft.minutes + 5); renderModal(); },
   effort: el => { ui.draft.effort = +el.dataset.v; renderModal(); },
   savelog: () => {
-    const d = ui.draft, date = addDays(new Date(), -d.daysAgo);
-    addWorkout({ date: date.toISOString(), session: d.session, level: d.level, minutes: d.minutes, effort: d.effort,
-      ftMade: Math.min(d.ftMade, d.ftTaken), ftTaken: d.ftTaken, shotsMade: Math.min(d.shotsMade, d.shotsTaken), shotsTaken: d.shotsTaken, note: d.note.trim() });
-    ui.modal = null;
+    const d = ui.draft;
+    ui.reward = { ...addWorkout(entryOf(d)), title: d.session >= 0 ? `אימון ${d.session + 1} נשמר ביומן` : 'האימון נשמר ביומן' };
+    ui.modal = 'reward';
     if (ui.view === 'session') ui.view = 'hub';
     if (ui.view === 'workout') { run.session = -1; S.active = null; save(); ui.view = 'hub'; }
     render(); window.scrollTo(0, 0);
-    toast(d.session >= 0 ? `כל הכבוד! אימון ${d.session + 1} נשמר ביומן` : 'כל הכבוד! האימון נשמר ביומן');
   },
   // notes about the app
   noteclose: () => { ui.modal = ui.noteBack; ui.noteBack = null; renderModal(); if (ui.modal === 'crop') drawCrop(); last = performance.now(); },	// back to the window that was open
@@ -1061,6 +1081,10 @@ const A = {
     try { await navigator.clipboard.writeText(noteText(list)); notesSent(list, 'הועתק. עכשיו מדביקים בצ׳אט'); } catch (e) { toast('לא הצלחתי להעתיק', true); }
   },
   noteshare: async () => { const list = notesToSend(); try { await navigator.share({ text: noteText(list) }); notesSent(list, 'ההערות שותפו'); } catch (e) { /* cancelled */ } },
+  // reminders
+  remind: () => { if (S.notify.on) { remindOff(); render(); toast('ההתראות כבויות'); } else remindOn(); },
+  remindgo: () => { A.close(); remindOn(); },
+  remindtry: () => remindTry(),
   // profile
   pickphoto: () => { ui.picking = true; picker.click(); },
   savephoto: () => {
@@ -1079,7 +1103,7 @@ const A = {
   share: () => navigator.share({ title: 'האימונים שלי', text: '12 אימוני כדורסל למגרש עם טיימר והדגמות', url: location.href.split('#')[0] }).catch(() => {}),
   wipe: () => {
     if (!confirm('למחוק את כל הנתונים מהפלאפון? היומן, הפרופיל, ההתקדמות וההערות יימחקו ואי אפשר לבטל.')) return;
-    S = structuredClone(DEFAULTS); save(); setPhoto(''); N.list = []; N.draft = ''; saveNotes(); applyTheme(); ui.modal = null; ui.tab = 0; render(); toast('הנתונים נמחקו');
+    remindOff(); S = structuredClone(DEFAULTS); save(); setPhoto(''); N.list = []; N.draft = ''; saveNotes(); applyTheme(); ui.modal = null; ui.tab = 0; render(); toast('הנתונים נמחקו');
   },
 };
 // Steppers of the log form: dm-/dp- (made), tm-/tp- (attempts), 5 at a time like the game.
@@ -1109,7 +1133,10 @@ document.addEventListener('input', e => {
     save();
   }
 });
-document.addEventListener('change', e => { if (e.target.id === 'p-role') { S.profile.role = +e.target.value; save(); } });
+document.addEventListener('change', e => {
+  if (e.target.id === 'p-role') { S.profile.role = +e.target.value; save(); }
+  else if (e.target.id === 'n-at' && /^\d\d:\d\d$/.test(e.target.value)) { S.notify.at = e.target.value; save(); remindSync(); }
+});
 // Swipe sideways during a workout to move between exercises (right to left like the progress bar: a swipe to the right = the next one).
 let touch0 = null;
 document.addEventListener('touchstart', e => {
@@ -1131,7 +1158,7 @@ document.addEventListener('change', e => {
   e.target.files[0].text().then(t => {
     const o = JSON.parse(t);
     if (!o || o.app !== 'hoops-training' || !o.data) throw new Error('bad');
-    S = Object.assign(structuredClone(DEFAULTS), o.data); save(); if (goodPhoto(o.photo)) setPhoto(o.photo); applyTheme(); ui.modal = null; render(); toast('הגיבוי שוחזר');
+    S = Object.assign(structuredClone(DEFAULTS), o.data); save(); if (goodPhoto(o.photo)) setPhoto(o.photo); applyTheme(); ui.modal = null; S.notify.sent = ''; remindSync(); render(); toast('הגיבוי שוחזר');
   }).catch(() => toast('זה לא קובץ גיבוי של האפליקציה', true));
 });
 document.addEventListener('keydown', e => {
@@ -1169,6 +1196,7 @@ function afterUpdate() {
 // ---------------------------------------------------------------- start
 render();
 afterUpdate();
+remindSync();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const sw = navigator.serviceWorker;
   let controlled = !!sw.controller;	// the first visit also gets a controller, and that is not an update

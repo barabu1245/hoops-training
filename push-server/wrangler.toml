@@ -1,0 +1,14 @@
+name = "hoops-reminders"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+APP_ORIGIN = "https://barabu1245.github.io"
+VAPID_PUBLIC = ""
+
+[[kv_namespaces]]
+binding = "SUBS"
+id = ""
